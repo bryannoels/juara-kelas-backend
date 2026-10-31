@@ -2,3 +2,5 @@ venv/
 .env
 serviceAccountKey.json
 __pycache__/
+frontend/node_modules/
+frontend/dist/
