@@ -7,10 +7,16 @@ from firebase_admin import credentials, firestore
 from config import FIRESTORE_DB, SERVICE_ACCOUNT_PATH
 
 if not firebase_admin._apps:
-    if os.path.exists(SERVICE_ACCOUNT_PATH):
-        firebase_admin.initialize_app(credentials.Certificate(SERVICE_ACCOUNT_PATH))
+    service_account_path = (
+        str(SERVICE_ACCOUNT_PATH) if SERVICE_ACCOUNT_PATH else ""
+    )
+
+    if service_account_path and os.path.isfile(service_account_path):
+        cred = credentials.Certificate(service_account_path)
+        firebase_admin.initialize_app(cred)
     else:
-        firebase_admin.initialize_app()  # Cloud Run uses its service account
+        # Cloud Run automatically provides Application Default Credentials.
+        firebase_admin.initialize_app()
 
 db = firestore.client(database_id=FIRESTORE_DB)
 

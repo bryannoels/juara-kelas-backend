@@ -1,8 +1,11 @@
 venv/
+.venv/
 .env
+.env.*
 serviceAccountKey.json
 __pycache__/
 *.pyc
+.pytest_cache/
 tests/
-ngrok
-.venv
+.git/
+.DS_Store

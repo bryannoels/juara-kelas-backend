@@ -8,6 +8,14 @@ load_dotenv()
 
 TZ = ZoneInfo("Asia/Jakarta")
 
+def get_bool_env(name: str, default: bool = False) -> bool:
+    value = os.getenv(name)
+
+    if value is None:
+        return default
+
+    return value.strip().lower() in {"true", "1", "yes", "on"}
+
 # Infrastructure
 FIRESTORE_DB = os.getenv("FIRESTORE_DB", "juara-kelas")
 SERVICE_ACCOUNT_PATH = os.getenv("SERVICE_ACCOUNT_PATH", "serviceAccountKey.json")
@@ -18,7 +26,8 @@ SENDER_EMAIL = os.getenv("SENDER_EMAIL", "")
 SENDER_PASSWORD = os.getenv("SENDER_PASSWORD", "")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
-COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+COOKIE_SECURE = get_bool_env("COOKIE_SECURE", False)
+
 
 # Auth
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
