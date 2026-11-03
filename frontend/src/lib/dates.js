@@ -3,18 +3,27 @@ export const toKey = (d) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const normalizeKey = (s) => String(s ?? "").slice(0, 10);
 export const keyToDate = (k) => {
-  const [y, m, d] = k.split("-").map(Number);
+  if (!k || typeof k !== "string") return null;
+  const [y, m, d] = k.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return null;
   return new Date(y, m - 1, d);
 };
-export const daysBetween = (fromKey, toKeyStr) =>
-  Math.round((keyToDate(toKeyStr) - keyToDate(fromKey)) / 86400000);
+export const daysBetween = (fromKey, toKeyStr) => {
+  const a = keyToDate(fromKey);
+  const b = keyToDate(toKeyStr);
+  if (!a || !b) return NaN;
+  return Math.round((b - a) / 86400000);
+};
 
-export const formatLong = (key) =>
-  keyToDate(key).toLocaleDateString("id-ID", {
+export const formatLong = (key) => {
+  const d = keyToDate(key);
+  if (!d) return "Tanggal tidak valid";
+  return d.toLocaleDateString("id-ID", {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
+};
 
 export const formatStamp = (iso) =>
   new Date(iso).toLocaleString("id-ID", {

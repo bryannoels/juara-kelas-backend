@@ -2,20 +2,25 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import RequireAdmin from "./components/RequireAdmin";
 import Admin from "./pages/Admin";
 import AdminLogin from "./pages/AdminLogin";
-import Login from "./pages/Login";
-import Quiz from "./pages/Quiz";
+import HomePage from "./pages/HomePage";
+import QuizPage from "./pages/QuizPage";
+import ResultPage from "./pages/ResultPage";
+import StartPage from "./pages/StartPage";
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/quiz" element={<Quiz />} />
+        <Route path="/start" element={<StartPage />} />
+        <Route path="/" element={<HomePage />} />
+        <Route path="/kuis" element={<QuizPage />} />
+        <Route path="/kuis/hasil" element={<ResultPage />} />
+        <Route path="/login" element={<Navigate to="/start" replace />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route element={<RequireAdmin />}>
           <Route path="/admin" element={<Admin />} />
         </Route>
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

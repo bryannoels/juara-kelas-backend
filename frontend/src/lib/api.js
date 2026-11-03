@@ -1,7 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
-export const STUDENT_ID = import.meta.env.VITE_STUDENT_ID ?? "student-1";
-
+const BASE = import.meta.env.VITE_API_URL ?? "/api";
 const TOKEN_KEY = "admin_token";
+
 export const adminToken = {
   get: () => localStorage.getItem(TOKEN_KEY),
   set: (t) => localStorage.setItem(TOKEN_KEY, t),
@@ -22,9 +21,10 @@ async function request(path, { method = "GET", body, admin = false } = {}) {
 
   let res;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(`${BASE}${path}`, {
       method,
       headers,
+      credentials: "include",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -43,18 +43,42 @@ async function request(path, { method = "GET", body, admin = false } = {}) {
 }
 
 export const api = {
-  // student (magic link)
-  verifyToken: (token) => request(`/verify-token/${token}`),
-  dailyQuiz: (id) => request(`/daily-quiz/${id}`),
-  submitQuiz: (quizId, answers) =>
-    request(`/submit-quiz/${quizId}`, { method: "POST", body: { answers } }),
+  // student
+  exchange: (token) =>
+    request("/auth/exchange", { method: "POST", body: { token } }),
+  home: () => request("/me/home"),
+  startQuiz: () => request("/me/quiz/start", { method: "POST" }),
+  submitQuiz: (answers) =>
+    request("/me/quiz/submit", { method: "POST", body: { answers } }),
+  review: () => request("/me/quiz/review"),
+  addExam: (exam) => request("/me/exams", { method: "POST", body: exam }),
 
   // admin
   adminLogin: (password) =>
     request("/admin/login", { method: "POST", body: { password } }),
-  progress: (id) => request(`/student-progress/${id}`, { admin: true }),
-  addExam: (id, exam) =>
-    request(`/students/${id}/exams`, { method: "POST", body: exam, admin: true }),
+  students: () => request("/admin/students", { admin: true }),
+  createStudent: (body) =>
+    request("/admin/students", { method: "POST", body, admin: true }),
+  dashboard: (id) =>
+    request(`/admin/students/${id}/dashboard`, { admin: true }),
+  settings: (id, body) =>
+    request(`/admin/students/${id}/settings`, {
+      method: "PUT",
+      body,
+      admin: true,
+    }),
+  addExamAdmin: (id, exam) =>
+    request(`/admin/students/${id}/exams`, {
+      method: "POST",
+      body: exam,
+      admin: true,
+    }),
+  addNote: (id, text) =>
+    request(`/admin/students/${id}/notes`, {
+      method: "POST",
+      body: { text },
+      admin: true,
+    }),
   replan: (id) =>
     request(`/admin/students/${id}/replan`, { method: "POST", admin: true }),
 };

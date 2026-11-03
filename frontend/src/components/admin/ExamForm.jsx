@@ -3,28 +3,38 @@ import { api } from "../../lib/api";
 import { Button, Field, Notice, Panel, inputClass } from "../ui";
 
 export default function ExamForm({ studentId, todayKey, onSaved }) {
-  const [subject, setSubject] = useState("");
-  const [date, setDate] = useState("");
+  const [form, setForm] = useState({ subject: "", date: "", topics: "" });
   const [submitting, setSubmitting] = useState(false);
-  const [msg, setMsg] = useState(null); // { tone, text }
+  const [msg, setMsg] = useState(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!subject.trim() || !date) return;
     setSubmitting(true);
     setMsg(null);
     try {
-      const res = await api.addExam(studentId, { subject: subject.trim(), date });
-      setSubject("");
-      setDate("");
+      const res = await api.addExamAdmin(studentId, {
+        subject: form.subject.trim(),
+        date: form.date,
+        topics: form.topics
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean),
+      });
+      setForm({ subject: "", date: "", topics: "" });
       setMsg(
         res.plan_updated
-          ? { tone: "ok", text: "Ujian tersimpan. AI sudah menyusun ulang jadwal." }
-          : { tone: "err", text: "Ujian tersimpan, tapi AI belum bisa menyusun ulang. Tekan Susun Ulang." }
+          ? {
+              tone: "ok",
+              text: "Ujian tersimpan. AI sudah menyusun ulang jadwal.",
+            }
+          : {
+              tone: "err",
+              text: `Ujian tersimpan, tapi AI belum menyusun ulang. ${res.message ?? ""}`,
+            },
       );
-      await onSaved();
+      onSaved();
     } catch (err) {
-      setMsg({ tone: "err", text: err.message || "Gagal menyimpan" });
+      setMsg({ tone: "err", text: err.message });
     } finally {
       setSubmitting(false);
     }
@@ -35,25 +45,32 @@ export default function ExamForm({ studentId, todayKey, onSaved }) {
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <Field label="Mata Pelajaran">
           <input
-            type="text"
             required
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            placeholder="Matematika"
             className={inputClass}
+            value={form.subject}
+            onChange={(e) => setForm({ ...form, subject: e.target.value })}
+            placeholder="Matematika"
           />
         </Field>
         <Field label="Tanggal">
           <input
-            type="date"
             required
+            type="date"
             min={todayKey}
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
             className={inputClass}
+            value={form.date}
+            onChange={(e) => setForm({ ...form, date: e.target.value })}
           />
         </Field>
-        <Button type="submit" disabled={submitting} className="mt-1 py-4 text-xl">
+        <Field label="Topik (pisahkan dengan koma)">
+          <input
+            className={inputClass}
+            value={form.topics}
+            onChange={(e) => setForm({ ...form, topics: e.target.value })}
+            placeholder="Limit, Turunan"
+          />
+        </Field>
+        <Button type="submit" disabled={submitting} className="py-4 text-xl">
           {submitting ? "AI menyusun jadwal…" : "Simpan Ujian"}
         </Button>
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
