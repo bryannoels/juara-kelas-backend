@@ -10,7 +10,7 @@ def _day(date, **overrides):
         "subjects": ["Matematika"],
         "book_type": "open_book",
         "topics": ["Limit"],
-        "num_questions": 4,
+        "num_questions": 15,
     }
     return {**base, **overrides}
 
@@ -32,3 +32,8 @@ def test_more_than_two_subjects_rejected():
 
 def test_missing_date_rejected():
     assert any("hilang" in e for e in check_plan([_day(H[0])], H, {}))
+    
+def test_workload_over_budget_rejected():
+    day = _day(H[0], subjects=["Matematika"], num_questions=50)
+    errors = check_plan([day, _day(H[1])], H, {})
+    assert any("beban" in e for e in errors)

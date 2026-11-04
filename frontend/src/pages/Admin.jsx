@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import Calendar from "../components/admin/calendar";
+import Calendar from "../components/admin/Calendar";
 import {
   NotesTab,
   ResultsTab,
