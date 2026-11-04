@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import Latex from "react-latex-next";
+import Latex from "../components/Latex";
 import { useNavigate } from "react-router-dom";
 import "katex/dist/katex.min.css";
 import { Card, PuffyButton, StudentShell } from "../components/student/ui";
