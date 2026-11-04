@@ -81,4 +81,9 @@ export const api = {
     }),
   replan: (id) =>
     request(`/admin/students/${id}/replan`, { method: "POST", admin: true }),
+  runJob: (job, quizDate) =>
+    request(`/admin/jobs/${job}?quiz_date=${quizDate}`, {
+      method: "POST",
+      admin: true,
+    }),
 };

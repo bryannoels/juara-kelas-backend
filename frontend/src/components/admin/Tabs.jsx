@@ -43,6 +43,8 @@ export function TodayTab({ data, todayKey, studentId, onChanged }) {
           </p>
         </Panel>
 
+        <JobsPanel quizDate={data.tonight.quiz_date} />
+
         <Panel
           title="Rencana AI"
           action={
@@ -116,6 +118,65 @@ export function TodayTab({ data, todayKey, studentId, onChanged }) {
         </Panel>
       </div>
     </div>
+  );
+}
+
+const JOBS = [
+  ["generate", "Buat kuis"],
+  ["email", "Kirim email"],
+  ["remind_evening", "Pengingat sore"],
+  ["remind_midnight", "Pengingat tengah malam"],
+  ["cutoff", "Tutup kuis (cutoff)"],
+];
+
+export function JobsPanel({ quizDate }) {
+  const [busy, setBusy] = useState("");
+  const [log, setLog] = useState([]);
+
+  const run = async (job) => {
+    setBusy(job);
+    try {
+      const res = await api.runJob(job, quizDate);
+      const text = Object.entries(res.results)
+        .map(([id, status]) => `${id.slice(0, 6)}: ${status}`)
+        .join(" · ");
+      setLog((l) =>
+        [{ job, text, ok: !text.includes("error") }, ...l].slice(0, 5),
+      );
+    } catch (e) {
+      setLog((l) => [{ job, text: e.message, ok: false }, ...l].slice(0, 5));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <Panel title="Jalankan Ulang Job">
+      <p className="mb-3 text-sm font-bold">Tanggal kuis: {quizDate}</p>
+      <div className="grid grid-cols-2 gap-2">
+        {JOBS.map(([key, label]) => (
+          <Button
+            key={key}
+            variant="plain"
+            disabled={!!busy}
+            onClick={() => run(key)}
+            className="text-sm"
+          >
+            {busy === key ? "Berjalan…" : label}
+          </Button>
+        ))}
+      </div>
+      <ul className="mt-4 flex flex-col gap-2 text-sm">
+        {log.map((entry, i) => (
+          <li
+            key={i}
+            className={`border-2 border-ink px-3 py-2 font-bold ${entry.ok ? "bg-forest text-cream" : "bg-tomato text-cream"}`}
+          >
+            {entry.job}: {entry.text}
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 

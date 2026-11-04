@@ -9,6 +9,7 @@ from schemas import AdminLoginIn, ExamIn, NoteIn, StudentIn, StudentSettingsIn
 from security import check_login_rate, create_admin_token, require_admin
 from services import quizlogic, repo
 from services.quizlogic import parse_date
+from cron.dispatcher import JOB_RUNNERS
 
 public = APIRouter(prefix="/admin")
 admin = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
@@ -140,3 +141,13 @@ def replan(student_id: str):
         return {"status": "success", "plan": run_planner(student_id, "manual")}
     except PlannerError as e:
         raise HTTPException(502, f"AI gagal menyusun jadwal: {e}")
+    
+@admin.post("/jobs/{job}")
+def run_job(job: str, quiz_date: str):
+    if job not in JOB_RUNNERS:
+        raise HTTPException(404, f"Job tidak dikenal: {job}")
+    try:
+        parse_date(quiz_date)
+    except ValueError:
+        raise HTTPException(422, "Format tanggal harus YYYY-MM-DD.")
+    return {"job": job, "quiz_date": quiz_date, "results": JOB_RUNNERS[job](quiz_date)}
