@@ -44,7 +44,7 @@ MAX_PLAN_ATTEMPTS = 3
 CRON_LOOKBACK = timedelta(hours=3)  # a job missed for longer than this is not retried
 
 # Question limits and workload
-MIN_QUESTIONS = 15
+MIN_QUESTIONS = 5
 MAX_QUESTIONS_TOTAL = 50
 QUESTIONS_PER_CALL = 10                 # Gemini call size during generation
 HITUNGAN_SUBJECTS = {"matematika", "fisika", "kimia", "akuntansi"}

@@ -22,11 +22,11 @@ Aturan keputusan:
 - Kuis terlewat (missed = true): jangan menumpuk beban. Masukkan topik yang terlewat sebagai review ringan.
 - admin_notes adalah prioritas tinggi.
 - Maksimal 2 mapel per hari. Beban belajar: hafalan 1 menit per soal, hitungan 2,5 menit per soal. Total beban harian maksimal 50 menit (sekitar 50 soal hafalan, atau 20 soal hitungan, atau campuran). Mapel hitungan: matematika, fisika, kimia, akuntansi. Semua mapel lain dianggap hafalan.
-- Jumlah soal per hari minimal 15. Hari dengan mapel hafalan berat boleh mendekati 50 soal; hari ujian atau remedial cukup 5 sampai 10 soal.
+- Jumlah soal per hari minimal 5. Hari dengan mapel hafalan berat boleh mendekati 50 soal; hari ujian atau remedial cukup 5 sampai 10 soal.
 - book_type: open_book untuk memahami materi baru, closed_book untuk evaluasi setelah review. Jangan closed_book dua hari berturut-turut untuk mapel yang sama.
 - Tanggal di locked_dates WAJIB disalin persis (needs_quiz, subjects, book_type, topics, num_questions).
 - summary dan rationale ditulis dalam Bahasa Indonesia, singkat dan konkret.
-- num_questions WAJIB antara 15 dan 50 untuk setiap hari dengan needs_quiz = true. Angka di bawah 15 dianggap salah.
+- num_questions WAJIB antara 5 dan 50 untuk setiap hari dengan needs_quiz = true. Angka di bawah 5 dianggap salah.
 """.strip()
 
 

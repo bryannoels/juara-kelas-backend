@@ -58,7 +58,7 @@ class PlannedDay(BaseModel):
     subjects: list[str] = Field(description="1 atau 2 mapel. Kosong jika needs_quiz false.")
     book_type: str = Field(description="open_book atau closed_book.")
     topics: list[str] = Field(description="1 sampai 3 topik spesifik.")
-    num_questions: int = Field(description="Jumlah soal total hari itu, 15 sampai 50. Isi 0 jika needs_quiz false.")
+    num_questions: int = Field(description="Jumlah soal total hari itu, 5 sampai 50. Isi 0 jika needs_quiz false.")
     difficulty: str = Field(description="mudah, sedang, atau sulit.")
     mode: str = Field(description="normal, review, cram, atau rest.")
     rationale: str = Field(description="Satu kalimat singkat Bahasa Indonesia.")
