@@ -26,6 +26,7 @@ Aturan keputusan:
 - book_type: open_book untuk memahami materi baru, closed_book untuk evaluasi setelah review. Jangan closed_book dua hari berturut-turut untuk mapel yang sama.
 - Tanggal di locked_dates WAJIB disalin persis (needs_quiz, subjects, book_type, topics, num_questions).
 - summary dan rationale ditulis dalam Bahasa Indonesia, singkat dan konkret.
+- num_questions WAJIB antara 15 dan 50 untuk setiap hari dengan needs_quiz = true. Angka di bawah 15 dianggap salah.
 """.strip()
 
 
@@ -124,7 +125,11 @@ def draft(state: PlanState) -> dict:
             prompt, PLANNER_SYSTEM, StudyPlan,
             temperature=0.4, max_tokens=8000, thinking=PLANNER_THINKING,
         )
-        return {"proposal": [d.model_dump() for d in plan.days], "summary": plan.summary, "attempts": attempts, "error": ""}
+        # Locked days are always replaced by their stored values, never trusted from the model.
+        proposal = [
+            state["locked"].get(d.date, d.model_dump()) for d in plan.days
+        ]
+        return {"proposal": proposal, "summary": plan.summary, "attempts": attempts, "error": ""}
     except Exception as e:
         return {"proposal": [], "summary": "", "attempts": attempts, "error": str(e)}
 

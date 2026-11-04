@@ -32,6 +32,10 @@ def job_generate(quiz_date: str) -> dict:
 
 def job_email(quiz_date: str) -> dict:
     def run(student):
+        if not quiz:
+            return "waiting"
+        if quiz.get("email_sent_at") or not student.get("email"):
+            return "skipped"
         sid = student["id"]
         quiz = repo.get_quiz(sid, quiz_date)
         if not quiz or quiz.get("email_sent_at") or not student.get("email"):

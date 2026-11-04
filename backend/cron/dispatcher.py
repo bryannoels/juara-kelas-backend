@@ -40,7 +40,7 @@ def tick(now: datetime | None = None) -> dict:
             results = JOB_RUNNERS[name](quiz_date)
         except Exception as e:
             results = {"error": str(e)}
-        done = not any(str(v).startswith("error") for v in results.values())
+        done = not any(str(v).startswith("error") or v == "waiting" for v in results.values())
         ref.set({"done": done, "results": results, "ran_at": now.isoformat()})
         report[key] = {"done": done, "results": results}
     return report
