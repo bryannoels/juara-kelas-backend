@@ -1,6 +1,15 @@
+import random
+import time
 from datetime import datetime, timedelta
 
-from config import CRON_LOOKBACK, now_wib
+from config import (
+    CRON_LOOKBACK,
+    JOB_MAX_ATTEMPTS,
+    JOB_RETRY_BASE_SECONDS,
+    JOB_RETRY_JITTER_SECONDS,
+    JOB_START_DELAY_SECONDS,
+    now_wib,
+)
 from cron.jobs import JOB_RUNNERS
 from db import db
 
@@ -20,6 +29,30 @@ def _latest_occurrence(hour: int, now: datetime) -> datetime:
     return occ if occ <= now else occ - timedelta(days=1)
 
 
+def _has_failed(results: dict) -> bool:
+    return any(str(v).startswith("error") or v == "waiting" for v in results.values())
+
+
+def _run_with_retry(name: str, quiz_date: str) -> tuple[dict, int]:
+    """Random start delay, then up to JOB_MAX_ATTEMPTS tries with jittered waits."""
+    time.sleep(random.uniform(*JOB_START_DELAY_SECONDS))
+
+    results: dict = {}
+    for attempt in range(1, JOB_MAX_ATTEMPTS + 1):
+        try:
+            results = JOB_RUNNERS[name](quiz_date)
+        except Exception as e:
+            results = {"error": str(e)}
+
+        if not _has_failed(results):
+            return results, attempt
+        if attempt < JOB_MAX_ATTEMPTS:
+            wait = JOB_RETRY_BASE_SECONDS + random.uniform(*JOB_RETRY_JITTER_SECONDS)
+            print(f"[cron] {name} {quiz_date} attempt {attempt} failed, retrying in {wait:.0f}s")
+            time.sleep(wait)
+    return results, JOB_MAX_ATTEMPTS
+
+
 def tick(now: datetime | None = None) -> dict:
     """Run every due job that hasn't completed for its quiz date. Safe to call repeatedly."""
     now = now or now_wib()
@@ -36,11 +69,14 @@ def tick(now: datetime | None = None) -> dict:
         if snap.exists and snap.to_dict().get("done"):
             report[key] = "done"
             continue
-        try:
-            results = JOB_RUNNERS[name](quiz_date)
-        except Exception as e:
-            results = {"error": str(e)}
-        done = not any(str(v).startswith("error") or v == "waiting" for v in results.values())
-        ref.set({"done": done, "results": results, "ran_at": now.isoformat()})
-        report[key] = {"done": done, "results": results}
+
+        results, attempts = _run_with_retry(name, quiz_date)
+        done = not _has_failed(results)
+        ref.set({
+            "done": done,
+            "attempts": attempts,
+            "results": results,
+            "ran_at": now.isoformat(),
+        })
+        report[key] = {"done": done, "attempts": attempts, "results": results}
     return report

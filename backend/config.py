@@ -51,6 +51,10 @@ HITUNGAN_SUBJECTS = {"matematika", "fisika", "kimia", "akuntansi"}
 MINUTES_PER_Q_HAFALAN = 1.0
 MINUTES_PER_Q_HITUNGAN = 2.5
 DAILY_WORKLOAD_MINUTES = 50             # 50 hafalan, or 20 hitungan, or a mix
+JOB_MAX_ATTEMPTS = 3
+JOB_START_DELAY_SECONDS = (30, 50)          # random wait before the first attempt
+JOB_RETRY_BASE_SECONDS = 300                # 5 minutes
+JOB_RETRY_JITTER_SECONDS = (10, 20)         # random extra on each retry
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_ADMIN_CHAT_ID = os.getenv("TELEGRAM_ADMIN_CHAT_ID", "")
