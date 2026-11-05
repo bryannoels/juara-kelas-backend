@@ -13,7 +13,7 @@ from db import db, sha
 
 SESSION_COOKIE = "jk_session"
 LOGIN_WINDOW_S = 600
-LOGIN_MAX = 
+LOGIN_MAX = 5
 
 logger = logging.getLogger(__name__)
 
