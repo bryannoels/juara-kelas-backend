@@ -77,7 +77,6 @@ def check_login_rate(ip: str):
     return ref, recent
 
 # ---- Student sessions (token returned to the client; cookie kept as a fallback) ----
-
 def create_student_session(response: Response, student_id: str) -> str:
     token = secrets.token_urlsafe(32)
     now = now_wib()
