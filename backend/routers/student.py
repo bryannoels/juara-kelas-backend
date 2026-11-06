@@ -25,11 +25,13 @@ def exchange(body: ExchangeIn, response: Response):
     student = repo.get_student(link["student_id"])
     if not student:
         raise HTTPException(404, "Siswa tidak ditemukan.")
-    create_student_session(response, student["id"])
+
+    session_token = create_student_session(response, student["id"])
+
     quiz = repo.get_quiz(student["id"], link["quiz_date"])
     if quiz and not quiz.get("is_opened"):
         repo.update_quiz(student["id"], link["quiz_date"], {"is_opened": True})
-    return {"status": "success", "name": student.get("name", "")}
+    return {"status": "success", "name": student.get("name", ""), "token": session_token}
 
 
 @router.get("/me/home")

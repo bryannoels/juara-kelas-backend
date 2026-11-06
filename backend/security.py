@@ -76,32 +76,18 @@ def check_login_rate(ip: str):
         raise HTTPException(429, "Terlalu banyak percobaan. Coba lagi dalam 10 menit.")
     return ref, recent
 
+# ---- Student sessions (token returned to the client; cookie kept as a fallback) ----
 
-# ---- Student sessions (httpOnly cookie, valid until 01:00 WIB) ----
-
-def create_student_session(response: Response, student_id: str) -> None:
+def create_student_session(response: Response, student_id: str) -> str:
     token = secrets.token_urlsafe(32)
-
     now = now_wib()
     expires = session_expiry(now)
 
-    session_ref = db.collection("sessions").document(sha(token))
-
-    session_ref.set({
+    db.collection("sessions").document(sha(token)).set({
         "student_id": student_id,
-        "expires_at": expires
+        "expires_at": expires,
     })
-
-    # Verify that the session was persisted.
-    saved = session_ref.get()
-
-    logger.info(
-        "SESSION CREATE: saved=%s, now=%s, expires=%s, valid=%s",
-        saved.exists,
-        now.isoformat(),
-        expires.isoformat(),
-        expires > now
-    )
+    logger.info("SESSION CREATE: now=%s, expires=%s", now.isoformat(), expires.isoformat())
 
     response.set_cookie(
         SESSION_COOKIE,
@@ -112,50 +98,33 @@ def create_student_session(response: Response, student_id: str) -> None:
         expires=expires.astimezone(timezone.utc),
         path="/",
     )
+    return token
 
 
-def require_student(jk_session: str | None = Cookie(default=None)) -> str:
-    if not jk_session:
-        logger.warning("SESSION CHECK: cookie missing")
-        raise HTTPException(
-            401,
-            "Sesi berakhir. Buka lagi link dari email."
-        )
+def require_student(
+    authorization: str | None = Header(default=None),
+    jk_session: str | None = Cookie(default=None),
+) -> str:
+    token = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    token = token or jk_session or ""
 
-    session_ref = db.collection("sessions").document(sha(jk_session))
-    snap = session_ref.get()
+    expired = HTTPException(401, "Sesi berakhir. Buka lagi link dari email.")
+    if not token:
+        logger.warning("SESSION CHECK: no token in header or cookie")
+        raise expired
 
+    snap = db.collection("sessions").document(sha(token)).get()
     if not snap.exists:
-        logger.warning("SESSION CHECK: Firestore document not found")
-        raise HTTPException(
-            401,
-            "Sesi berakhir. Buka lagi link dari email."
-        )
+        logger.warning("SESSION CHECK: session document not found")
+        raise expired
 
     data = snap.to_dict() or {}
     expires = data.get("expires_at")
-    now = now_wib()
-
-    logger.info(
-        "SESSION CHECK: found=True, expiry=%s, now=%s",
-        expires,
-        now.isoformat()
-    )
-
-    if not expires:
-        logger.warning("SESSION CHECK: expiration missing")
-        raise HTTPException(
-            401,
-            "Sesi berakhir. Buka lagi link dari email."
-        )
-
-    if expires <= now:
-        logger.warning("SESSION CHECK: session expired")
-        raise HTTPException(
-            401,
-            "Sesi berakhir. Buka lagi link dari email."
-        )
+    if not expires or expires <= now_wib():
+        logger.warning("SESSION CHECK: session expired or missing expiry")
+        raise expired
 
     logger.info("SESSION CHECK: authentication successful")
-
     return data["student_id"]

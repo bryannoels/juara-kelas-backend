@@ -1,5 +1,6 @@
 const BASE = import.meta.env.VITE_API_URL ?? "/api";
 const TOKEN_KEY = "admin_token";
+const STUDENT_TOKEN_KEY = "student_token";
 
 export const adminToken = {
   get: () => localStorage.getItem(TOKEN_KEY),
@@ -17,7 +18,12 @@ export class ApiError extends Error {
 async function request(path, { method = "GET", body, admin = false } = {}) {
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (admin) headers.Authorization = `Bearer ${adminToken.get() ?? ""}`;
+  if (admin) {
+    headers.Authorization = `Bearer ${adminToken.get() ?? ""}`;
+  } else {
+    const st = localStorage.getItem(STUDENT_TOKEN_KEY);
+    if (st) headers.Authorization = `Bearer ${st}`;
+  }
 
   let res;
   try {
@@ -86,4 +92,13 @@ export const api = {
       method: "POST",
       admin: true,
     }),
+
+  exchange: async (token) => {
+    const res = await request("/auth/exchange", {
+      method: "POST",
+      body: { token },
+    });
+    localStorage.setItem(STUDENT_TOKEN_KEY, res.token);
+    return res;
+  },
 };
