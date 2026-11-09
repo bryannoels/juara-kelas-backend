@@ -9,3 +9,4 @@ run-env.yaml
 .claude
 .firebase
 frontend/skills-lock.json
+.DS_Store

@@ -1,4 +1,5 @@
 from datetime import datetime
+import random
 
 from config import (
     MAX_QUESTIONS_TOTAL,
@@ -36,7 +37,16 @@ def _build_prompt(subjects, k, topics, entry, avoid_stems) -> str:
         f"Alasan sesi ini: {entry.get('rationale', '')}"
         f"{avoid}"
     )
-
+    
+def _shuffled(q: dict) -> dict:
+    """Randomise option order. correct_answer stays as text, so grading still matches by value."""
+    if len(set(q["options"])) != len(q["options"]):
+        raise ValueError("Pilihan jawaban duplikat pada satu soal.")
+    if q["correct_answer"] not in q["options"]:
+        raise ValueError("Kunci jawaban tidak ada di pilihan.")
+    options = list(q["options"])
+    random.SystemRandom().shuffle(options)
+    return {**q, "options": options}
 
 def generate_quiz(student_id: str, quiz_date: str) -> str:
     if repo.get_quiz(student_id, quiz_date):
@@ -60,7 +70,7 @@ def generate_quiz(student_id: str, quiz_date: str) -> str:
             prompt, QUIZ_SYSTEM, DailyQuiz,
             temperature=0.7, max_tokens=8000, thinking="low",
         )
-        got = [q.model_dump() for q in chunk.questions][:k]
+        got = [_shuffled(q.model_dump()) for q in chunk.questions][:k]
         if len(got) < k:
             raise ValueError(f"Model hanya menghasilkan {len(got)} dari {k} soal pada satu batch.")
         questions.extend(got)
