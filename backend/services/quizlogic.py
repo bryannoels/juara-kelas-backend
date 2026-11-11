@@ -98,15 +98,25 @@ def review_payload(quiz: dict) -> dict:
         "total": quiz.get("total"),
         "results": results,
     }
+    
+    
+def _ratio(score, total) -> float | None:
+    """Return score/total, or None when either value is missing or total is zero."""
+    if score is None or not total:
+        return None
+    return score / total
 
 
 def weak_topics(quizzes: list) -> list[str]:
     counts: dict[str, int] = {}
     for q in quizzes:
-        if q.get("is_completed") and q.get("total"):
-            if q["score"] / q["total"] < 0.6:
-                for topic in q.get("topics", []):
-                    counts[topic] = counts.get(topic, 0) + 1
+        if not q.get("is_completed"):
+            continue
+        r = _ratio(q.get("score"), q.get("total"))
+        if r is None or r >= 0.6:
+            continue
+        for topic in q.get("topics", []):
+            counts[topic] = counts.get(topic, 0) + 1
     return sorted(counts, key=counts.get, reverse=True)[:5]
 
 

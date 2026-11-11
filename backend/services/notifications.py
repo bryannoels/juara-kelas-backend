@@ -24,9 +24,9 @@ def notify_submission(student_id: str, quiz_date: str) -> None:
         return
 
     name = student.get("name", "Siswa")
-    total = quiz.get("total") or 1
+    total = quiz.get("total") or 0
     score = quiz.get("score") or 0
-    pct = round(100 * score / total)
+    pct = round(100 * score / total) if total else 0
     streak = quizlogic.streak_for(student_id, now_wib())
     note = summarize(name, quiz)
 

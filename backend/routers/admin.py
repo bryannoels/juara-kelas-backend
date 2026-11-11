@@ -14,6 +14,10 @@ from cron.dispatcher import JOB_RUNNERS
 public = APIRouter(prefix="/admin")
 admin = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
+def _iso(value):
+    if value is None:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
 
 @public.post("/login")
 def login(body: AdminLoginIn, request: Request):
@@ -83,8 +87,8 @@ def dashboard(student_id: str):
             "missed": not q.get("is_completed") and q["date"] < active.isoformat(),
             "score": q.get("score"),
             "total": q.get("total"),
-            "started_at": q.get("started_at").isoformat() if q.get("started_at") else None,
-            "submitted_at": q.get("submitted_at").isoformat() if q.get("submitted_at") else None,
+            "started_at": _iso(q.get("started_at")),
+            "submitted_at": _iso(q.get("submitted_at")),
         }
         for q in quizzes
     ]
