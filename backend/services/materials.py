@@ -1,10 +1,13 @@
 import hashlib
 import io
 import math
+import pymupdf
 
 from google.genai import types
 from google import genai
 from pptx import Presentation
+from pypdf import PdfReader
+
 
 from config import (
     ALLOWED_MATERIAL_EXT,
@@ -13,6 +16,8 @@ from config import (
     EMBED_MODEL,
     GEMINI_API_KEY,
     MATERIAL_MAX_BYTES,
+    OCR_MAX_PAGES,
+    OCR_MODEL
 )
 
 _client = genai.Client(api_key=GEMINI_API_KEY)
@@ -37,6 +42,8 @@ def extract_text(filename: str, data: bytes) -> list[dict]:
         except UnicodeDecodeError:
             raise MaterialError("File teks harus berenkode UTF-8.")
         return [{"text": text, "location": "dokumen"}]
+    if ext == ".pdf":
+        return _extract_pdf(data)
 
     prs = Presentation(io.BytesIO(data))
     blocks = []
@@ -97,3 +104,39 @@ def cosine(a: list[float], b: list[float]) -> float:
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
     return dot / (na * nb) if na and nb else 0.0
+
+
+def _ocr_page(png_bytes: bytes) -> str:
+    """Ask Gemini to transcribe one scanned page. Returns '' if the page is blank."""
+    response = _client.models.generate_content(
+        model=OCR_MODEL,
+        contents=[
+            types.Part.from_bytes(data=png_bytes, mime_type="image/png"),
+            "Transkripsikan semua teks pada halaman ini persis seperti tertulis. "
+            "Jika ada rumus, tulis dengan format LaTeX di antara $...$. "
+            "Jangan menambah penjelasan. Jika halaman kosong, jawab dengan teks kosong.",
+        ],
+        config=types.GenerateContentConfig(temperature=0, max_output_tokens=4000),
+    )
+    return (response.text or "").strip()
+
+
+def _extract_pdf(data: bytes) -> list[dict]:
+    reader = PdfReader(io.BytesIO(data))
+    pages = [(i, (p.extract_text() or "").strip()) for i, p in enumerate(reader.pages, start=1)]
+    blocks = [{"text": t, "location": f"halaman {i}"} for i, t in pages if t]
+
+    scanned = [i for i, t in pages if not t]
+    if scanned:
+        if len(scanned) > OCR_MAX_PAGES:
+            raise MaterialError(f"Terlalu banyak halaman scan ({len(scanned)}). Maksimal {OCR_MAX_PAGES}.")
+        doc = pymupdf.open(stream=data, filetype="pdf")
+        for i in scanned:
+            pix = doc[i - 1].get_pixmap(dpi=150)
+            text = _ocr_page(pix.tobytes("png"))
+            if text:
+                blocks.append({"text": text, "location": f"halaman {i} (OCR)"})
+
+    if not blocks:
+        raise MaterialError("PDF ini tidak punya teks yang bisa dibaca.")
+    return blocks

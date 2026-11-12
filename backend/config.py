@@ -34,7 +34,9 @@ MATERIAL_MAX_BYTES = 5 * 1024 * 1024
 CHUNK_CHARS = 800
 CHUNK_OVERLAP = 100
 RETRIEVAL_TOP_K = 5
-ALLOWED_MATERIAL_EXT = {".txt", ".md", ".pptx"}
+ALLOWED_MATERIAL_EXT = {".txt", ".md", ".pptx", ".pdf"}
+OCR_MODEL = os.getenv("GEMINI_OCR_MODEL", "gemini-3.5-flash-lite")
+OCR_MAX_PAGES = int(os.getenv("OCR_MAX_PAGES", "40"))  # cost guard per upload
 
 
 # Auth

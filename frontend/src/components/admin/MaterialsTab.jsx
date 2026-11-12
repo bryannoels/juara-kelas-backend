@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
-import { Badge, Button, Field, Notice, Panel, inputClass } from "../ui";
+import { Button, Field, Notice, Panel, inputClass } from "../ui";
 
-export default function MaterialsTab({ studentId }) {
+export default function MaterialsTab({ studentId, subjects = [] }) {
   const [files, setFiles] = useState([]);
   const [subject, setSubject] = useState("");
   const [file, setFile] = useState(null);
@@ -17,15 +17,16 @@ export default function MaterialsTab({ studentId }) {
 
   useEffect(() => {
     load();
+    setSubject("");
   }, [studentId]);
 
   const upload = async (e) => {
     e.preventDefault();
-    if (!file || !subject.trim()) return;
+    if (!file || !subject) return;
     setBusy(true);
     setMsg(null);
     try {
-      const res = await api.uploadMaterial(studentId, subject.trim(), file);
+      const res = await api.uploadMaterial(studentId, subject, file);
       setMsg({
         tone: res.status === "skipped" ? "err" : "ok",
         text: res.message,
@@ -51,32 +52,44 @@ export default function MaterialsTab({ studentId }) {
   return (
     <div className="grid gap-8 lg:grid-cols-2">
       <Panel title="Unggah Materi">
-        <form onSubmit={upload} className="flex flex-col gap-4">
-          <Field label="Mata Pelajaran">
-            <input
-              className={inputClass}
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="Biologi"
-            />
-          </Field>
-          <Field label="File (.txt, .md, .pptx, maks 5 MB)">
-            <input
-              type="file"
-              accept=".txt,.md,.pptx"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="font-bold"
-            />
-          </Field>
-          <Button
-            type="submit"
-            variant="mustard"
-            disabled={busy || !file || !subject.trim()}
-          >
-            {busy ? "Memproses…" : "Unggah"}
-          </Button>
-          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-        </form>
+        {subjects.length === 0 ? (
+          <p className="font-bold">
+            Tambahkan mapel siswa di Pengaturan dulu sebelum mengunggah materi.
+          </p>
+        ) : (
+          <form onSubmit={upload} className="flex flex-col gap-4">
+            <Field label="Mata Pelajaran">
+              <select
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                className={inputClass}
+              >
+                <option value="">Pilih mapel</option>
+                {subjects.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="File (.txt, .md, .pptx, .pdf, maks 5 MB)">
+              <input
+                type="file"
+                accept=".txt,.md,.pptx,.pdf"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                className="font-bold"
+              />
+            </Field>
+            <Button
+              type="submit"
+              variant="mustard"
+              disabled={busy || !file || !subject}
+            >
+              {busy ? "Memproses…" : "Unggah"}
+            </Button>
+            {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+          </form>
+        )}
       </Panel>
 
       <Panel title="Materi Tersimpan">

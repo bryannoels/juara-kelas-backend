@@ -75,7 +75,12 @@ def dashboard(student_id: str):
     quiz = repo.get_quiz(student_id, qdate.isoformat())
     state = quizlogic.quiz_state(quiz, plan["days"].get(qdate.isoformat()), now, qdate)
     quizzes = repo.student_quizzes(student_id, (active.replace(day=1) if False else active).isoformat()[:0] or (active.fromordinal(active.toordinal() - 60)).isoformat())
-
+    subjects = sorted({
+        s.strip() for s in
+        [student.get("default_subject", "")] + [e.get("subject", "") for e in repo.student_exams(student_id)]
+        if s and s.strip()
+    })
+        
     rows = [
         {
             "date": q["date"],
@@ -100,6 +105,7 @@ def dashboard(student_id: str):
             "email": student.get("email", ""),
             "default_subject": student.get("default_subject", ""),
             "is_default_active": bool(student.get("is_default_active", False)),
+            "subjects": subjects,
         },
         "streak": quizlogic.streak_for(student_id, now),
         "tonight": {

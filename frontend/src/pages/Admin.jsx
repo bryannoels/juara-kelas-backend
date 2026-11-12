@@ -135,7 +135,12 @@ export default function Admin() {
           onStudentAdded={() => loadStudents()}
         />
       )}
-      {tab === "materials" && <MaterialsTab studentId={studentId} />}
+      {tab === "materials" && (
+        <MaterialsTab
+          studentId={studentId}
+          subjects={data?.student?.subjects ?? []}
+        />
+      )}
     </Shell>
   );
 }
