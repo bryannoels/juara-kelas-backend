@@ -92,7 +92,6 @@ export const api = {
       method: "POST",
       admin: true,
     }),
-
   exchange: async (token) => {
     const res = await request("/auth/exchange", {
       method: "POST",
@@ -101,4 +100,27 @@ export const api = {
     localStorage.setItem(STUDENT_TOKEN_KEY, res.token);
     return res;
   },
+  uploadMaterial: (studentId, subject, file) => {
+    const form = new FormData();
+    form.append("subject", subject);
+    form.append("file", file);
+    return fetch(`${BASE}/admin/students/${studentId}/materials`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminToken.get() ?? ""}` },
+      body: form,
+      credentials: "include",
+    }).then(async (res) => {
+      const data = await res.json().catch(() => null);
+      if (!res.ok)
+        throw new ApiError(data?.detail ?? `Server ${res.status}`, res.status);
+      return data;
+    });
+  },
+  materials: (id) =>
+    request(`/admin/students/${id}/materials`, { admin: true }),
+  deleteMaterial: (id, hash) =>
+    request(`/admin/students/${id}/materials/${hash}`, {
+      method: "DELETE",
+      admin: true,
+    }),
 };

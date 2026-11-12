@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Calendar from "../components/admin/Calendar";
+import MaterialsTab from "../components/admin/MaterialsTab";
 import {
   NotesTab,
   ResultsTab,
@@ -18,6 +19,7 @@ const TABS = [
   ["results", "Hasil"],
   ["notes", "Catatan"],
   ["settings", "Pengaturan"],
+  ["materials", "Materi"],
 ];
 
 export default function Admin() {
@@ -133,6 +135,7 @@ export default function Admin() {
           onStudentAdded={() => loadStudents()}
         />
       )}
+      {tab === "materials" && <MaterialsTab studentId={studentId} />}
     </Shell>
   );
 }
