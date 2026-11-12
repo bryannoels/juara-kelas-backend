@@ -6,3 +6,5 @@ langgraph
 pydantic
 python-dotenv
 httpx
+python-pptx
+python-multipart

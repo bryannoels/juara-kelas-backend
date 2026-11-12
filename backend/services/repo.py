@@ -126,3 +126,81 @@ def recent_notes(student_id: str, limit: int = 20):
 
 def mark_note_processed(note_id: str) -> None:
     db.collection("admin_notes").document(note_id).update({"processed": True})
+    
+
+# ---- materials (extracted text + vectors only, no raw files) ----
+
+def material_exists(student_id: str, subject: str, file_hash: str) -> bool:
+    docs = (
+        db.collection("materials")
+        .where(filter=FieldFilter("student_id", "==", student_id))
+        .where(filter=FieldFilter("subject", "==", subject))
+        .where(filter=FieldFilter("file_hash", "==", file_hash))
+        .limit(1)
+        .stream()
+    )
+    return any(True for _ in docs)
+
+
+def save_material_chunks(student_id: str, subject: str, file_name: str, file_hash: str, chunks: list[dict]) -> int:
+    batch = db.batch()
+    for i, c in enumerate(chunks):
+        ref = db.collection("materials").document()
+        batch.set(ref, {
+            "student_id": student_id,
+            "subject": subject,
+            "file_name": file_name,
+            "file_hash": file_hash,
+            "location": c["location"],
+            "index": i,
+            "text": c["text"],
+            "vector": c["vector"],
+        })
+        if (i + 1) % 400 == 0:
+            batch.commit()
+            batch = db.batch()
+    batch.commit()
+    return len(chunks)
+
+
+def list_materials(student_id: str) -> list[dict]:
+    docs = db.collection("materials").where(filter=FieldFilter("student_id", "==", student_id)).stream()
+    files: dict[str, dict] = {}
+    for d in docs:
+        m = d.to_dict()
+        key = m["file_hash"]
+        f = files.setdefault(key, {
+            "file_hash": key,
+            "file_name": m["file_name"],
+            "subject": m["subject"],
+            "chunks": 0,
+        })
+        f["chunks"] += 1
+    return sorted(files.values(), key=lambda f: f["file_name"])
+
+
+def delete_material_file(student_id: str, file_hash: str) -> int:
+    docs = list(
+        db.collection("materials")
+        .where(filter=FieldFilter("student_id", "==", student_id))
+        .where(filter=FieldFilter("file_hash", "==", file_hash))
+        .stream()
+    )
+    batch = db.batch()
+    for i, d in enumerate(docs):
+        batch.delete(d.reference)
+        if (i + 1) % 400 == 0:
+            batch.commit()
+            batch = db.batch()
+    batch.commit()
+    return len(docs)
+
+
+def student_chunks(student_id: str, subject: str) -> list[dict]:
+    docs = (
+        db.collection("materials")
+        .where(filter=FieldFilter("student_id", "==", student_id))
+        .where(filter=FieldFilter("subject", "==", subject))
+        .stream()
+    )
+    return [d.to_dict() for d in docs]

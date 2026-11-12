@@ -1,13 +1,13 @@
 import hmac
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, File, Form, UploadFile
 
 from agents.planner import PlannerError, run_planner
 from config import ADMIN_PASSWORD, ADMIN_TOKEN_SECRET, active_quiz_date, now_wib, quiz_close_at
 from schemas import AdminLoginIn, ExamIn, NoteIn, StudentIn, StudentSettingsIn
 from security import check_login_rate, create_admin_token, require_admin
-from services import quizlogic, repo
+from services import quizlogic, repo, materials
 from services.quizlogic import parse_date
 from cron.dispatcher import JOB_RUNNERS
 
@@ -155,3 +155,44 @@ def run_job(job: str, quiz_date: str):
     except ValueError:
         raise HTTPException(422, "Format tanggal harus YYYY-MM-DD.")
     return {"job": job, "quiz_date": quiz_date, "results": JOB_RUNNERS[job](quiz_date)}
+
+
+@admin.post("/students/{student_id}/materials")
+async def upload_material(student_id: str, subject: str = Form(...), file: UploadFile = File(...)):
+    if not repo.get_student(student_id):
+        raise HTTPException(404, "Siswa tidak ditemukan.")
+    subject = subject.strip()
+    if not subject:
+        raise HTTPException(422, "Mata pelajaran wajib diisi.")
+
+    data = await file.read()
+    file_hash = materials.content_hash(data)
+    if repo.material_exists(student_id, subject, file_hash):
+        return {"status": "skipped", "message": "File ini sudah pernah diunggah untuk mapel tersebut."}
+
+    try:
+        blocks = materials.extract_text(file.filename or "", data)
+    except materials.MaterialError as e:
+        raise HTTPException(422, str(e))
+
+    chunks = materials.chunk_blocks(blocks)
+    if not chunks:
+        raise HTTPException(422, "Tidak ada teks yang bisa dipakai dari file ini.")
+
+    vectors = materials.embed_texts([c["text"] for c in chunks], task_type="RETRIEVAL_DOCUMENT")
+    for c, v in zip(chunks, vectors):
+        c["vector"] = v
+
+    saved = repo.save_material_chunks(student_id, subject, file.filename or "", file_hash, chunks)
+    return {"status": "success", "chunks": saved, "message": f"{saved} potongan materi tersimpan."}
+
+
+@admin.get("/students/{student_id}/materials")
+def list_materials(student_id: str):
+    return {"files": repo.list_materials(student_id)}
+
+
+@admin.delete("/students/{student_id}/materials/{file_hash}")
+def delete_material(student_id: str, file_hash: str):
+    removed = repo.delete_material_file(student_id, file_hash)
+    return {"status": "success", "removed": removed}

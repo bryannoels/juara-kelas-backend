@@ -6,9 +6,10 @@ from config import (
     MIN_QUESTIONS,
     QUESTIONS_PER_CALL,
     now_wib,
+    RETRIEVAL_TOP_K,
 )
 from schemas import DailyQuiz
-from services import repo
+from services import repo, materials
 from services.gemini import generate_structured
 
 QUIZ_SYSTEM = """
@@ -48,6 +49,24 @@ def _shuffled(q: dict) -> dict:
     random.SystemRandom().shuffle(options)
     return {**q, "options": options}
 
+def _retrieve_context(student_id: str, subjects: list[str], topics: list[str]) -> str:
+    """Return the most relevant uploaded chunks for these subjects, or '' if none exist."""
+    chunks_all: list[dict] = []
+    for subject in subjects:
+        chunks_all.extend(repo.student_chunks(student_id, subject))
+    if not chunks_all:
+        return ""
+
+    query_text = " ".join(subjects + topics) or " ".join(subjects)
+    query_vec = materials.embed_texts([query_text], task_type="RETRIEVAL_QUERY")[0]
+
+    scored = sorted(
+        chunks_all,
+        key=lambda c: materials.cosine(query_vec, c.get("vector", [])),
+        reverse=True,
+    )[:RETRIEVAL_TOP_K]
+    return "\n\n".join(f"[{c['subject']} - {c['file_name']} - {c['location']}]\n{c['text']}" for c in scored)
+
 def generate_quiz(student_id: str, quiz_date: str) -> str:
     if repo.get_quiz(student_id, quiz_date):
         return "exists"
@@ -61,11 +80,18 @@ def generate_quiz(student_id: str, quiz_date: str) -> str:
     subjects = entry.get("subjects") or []
     topics = entry.get("topics") or []
 
+    context = _retrieve_context(student_id, subjects, topics)
+
     questions: list[dict] = []
     remaining = n
     while remaining > 0:
         k = min(QUESTIONS_PER_CALL, remaining)
         prompt = _build_prompt(subjects, k, topics, entry, [q["question"][:120] for q in questions])
+        if context:
+            prompt += (
+                "\n\nSUMBER MATERI DARI GURU (buat soal hanya dari materi ini, jangan keluar dari isinya):\n"
+                + context
+            )
         chunk = generate_structured(
             prompt, QUIZ_SYSTEM, DailyQuiz,
             temperature=0.7, max_tokens=8000, thinking="low",

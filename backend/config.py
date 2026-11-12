@@ -28,6 +28,14 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
 COOKIE_SECURE = get_bool_env("COOKIE_SECURE", False)
 
+# Gemini
+EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
+MATERIAL_MAX_BYTES = 5 * 1024 * 1024
+CHUNK_CHARS = 800
+CHUNK_OVERLAP = 100
+RETRIEVAL_TOP_K = 5
+ALLOWED_MATERIAL_EXT = {".txt", ".md", ".pptx"}
+
 
 # Auth
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
