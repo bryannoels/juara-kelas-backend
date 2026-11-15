@@ -16,8 +16,8 @@ from db import db
 # name, hour (Asia/Jakarta), quiz_day_shift
 # Jobs after midnight belong to the quiz of the previous calendar date.
 SCHEDULE = [
-    ("generate", 13, 0),
-    ("email", 14, 0),
+    ("generate", 11, 0),
+    ("email", 12, 0),
     ("remind_evening", 19, 0),
     ("remind_midnight", 0, -1),
     ("cutoff", 1, -1),

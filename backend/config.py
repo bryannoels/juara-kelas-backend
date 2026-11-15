@@ -46,7 +46,7 @@ ADMIN_TOKEN_TTL = 12 * 3600
 CRON_SECRET = os.getenv("CRON_SECRET", "")
 
 # Quiz rules (all Asia/Jakarta)
-QUIZ_OPEN_HOUR = 14        # magic links go out at 14:00, quiz opens then
+QUIZ_OPEN_HOUR = 12        # magic links go out at 12:00, quiz opens then
 QUIZ_CLOSE_HOUR = 1        # next day at 01:00
 TIME_LIMIT = timedelta(minutes=60)
 PLAN_HORIZON_DAYS = 14
