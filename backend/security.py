@@ -131,7 +131,7 @@ def require_student(
     return data["student_id"]
 
 
-def verify_pubsub_push(authorization: str | None) -> None:
+def verify_pubsub_push(authorization: str | None = Header(default=None)) -> None:
     """Accept only pushes carrying a Google-signed OIDC token from the invoker service account."""
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(401, "Token push tidak ada.")
