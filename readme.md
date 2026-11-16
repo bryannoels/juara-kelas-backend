@@ -12,6 +12,7 @@
 - [How It Works](#how-it-works)
 - [Agentic AI Design](#agentic-ai-design)
 - [Retrieval-Augmented Generation (RAG)](#retrieval-augmented-generation-rag)
+- [Event-Driven Architecture](#event-driven-architecture)
 - [System Architecture](#system-architecture)
 - [Daily Automation Timeline](#daily-automation-timeline)
 - [Technology Stack](#technology-stack)
@@ -218,6 +219,43 @@ flowchart LR
 
 ---
 
+## Event-Driven Architecture
+
+Quiz generation is moving from a scheduled loop to an event-driven flow built on **Google Cloud Pub/Sub**. The aim is reliability and decoupling: each piece of work is an independent message that can be retried on its own, without holding a request open.
+
+```mermaid
+flowchart LR
+    TICK[Hourly tick<br/>Cloud Scheduler] -->|publish per student| T1[(quiz-generate)]
+    SUB[Quiz submitted<br/>student action] -->|publish| T2[(quiz-submitted)]
+    T1 -->|push, OIDC token| W1[/api/worker/generate/]
+    T2 -->|push, OIDC token| W2[/api/worker/quiz-submitted/]
+    W1 --> FS[(Firestore)]
+    W2 --> FS
+    W2 --> TG[Telegram alert]
+    T1 -. failed 5 times .-> DLQ[(juara-dlq)]
+    T2 -. failed 5 times .-> DLQ
+```
+
+**How it works**
+
+- **Publish.** The tick and the submit endpoint publish small messages containing only IDs, such as `{"student_id", "quiz_date"}`.
+- **Deliver.** Pub/Sub pushes each message to a Cloud Run worker endpoint over HTTPS, with a Google-signed OIDC token from a dedicated invoker service account.
+- **Verify.** The worker checks the token's audience and sender before doing any work, and rejects anything else with 401 or 403.
+- **Process idempotently.** Pub/Sub delivers at least once, so each message ID is recorded in `processed_events`, and a redelivered message is ignored. Generation also checks for an existing quiz before writing.
+- **Retry and dead-letter.** A failed attempt returns 500, so Pub/Sub retries with backoff. After five attempts the message moves to a dead-letter topic, where it can be inspected instead of lost.
+
+**Design decisions**
+
+- **Only background work is queued.** The student's quiz path (start, answer, submit) stays synchronous, because it needs an immediate response and a server-side timer.
+- **Feature flags.** `GENERATE_VIA_QUEUE` and `SUBMIT_VIA_QUEUE` switch each path between the queue and the original direct code. Rollback is a single configuration change.
+- **Serverless, low cost.** Pub/Sub's free tier covers this volume, so the event bus adds no fixed cost.
+
+**Status**
+
+The worker endpoints, the publisher and the dead-letter setup are deployed. Generation is being moved to the queue first and watched for a full day. Submit moves next, after the Telegram alert has a duplicate guard.
+
+---
+
 ## System Architecture
 
 ```mermaid
@@ -230,6 +268,7 @@ flowchart TB
         direction TB
         RUN[Cloud Run<br/>FastAPI + LangGraph]
         SCHED[Cloud Scheduler<br/>Hourly tick, Asia/Jakarta]
+        PS[Cloud Pub/Sub<br/>quiz-generate, quiz-submitted, DLQ]
         SM[Secret Manager]
         FS[(Cloud Firestore<br/>juara-kelas)]
         BUILD[Cloud Build]
@@ -243,6 +282,8 @@ flowchart TB
 
     UI -- "HTTPS /api/*" --> RUN
     SCHED -- "POST /api/cron/tick<br/>X-Cron-Key" --> RUN
+    RUN -- publish --> PS
+    PS -- "push, OIDC" --> RUN
     RUN --> FS
     RUN --> SM
     RUN --> GEM
@@ -256,21 +297,22 @@ flowchart TB
 ```
 backend/
 ├── main.py                 App factory, CORS, router registration
-├── config.py               Settings, timezone, quiz timing rules
+├── config.py               Settings, timezone, quiz timing, feature flags
 ├── db.py                   Firebase initialisation
-├── security.py             Admin tokens, student sessions, rate limiting
+├── security.py             Admin tokens, student sessions, OIDC check, rate limiting
 ├── schemas.py              API models and AI output schemas
 ├── agents/
 │   ├── planner.py          LangGraph: gather → draft → guardrail → persist
 │   ├── guardrail.py        Deterministic rules (no AI)
 │   └── quiz_generator.py   Retrieval, generation, option shuffling
 ├── services/               Repository, grading, email, Gemini, insights, Telegram
-│   └── materials.py        Extraction, OCR, chunking, embeddings, cosine search
+│   ├── materials.py        Extraction, OCR, chunking, embeddings, cosine search
+│   └── queue.py            Pub/Sub publisher and envelope decoding
 ├── cron/
-│   ├── dispatcher.py       Runs due jobs once, with retries and catch-up
+│   ├── dispatcher.py       Runs due jobs once, with retries; publishes when queued
 │   └── jobs.py             Generate, email, remind, cutoff
-├── routers/                Student, admin, cron and Telegram endpoints
-└── tests/                  Deterministic tests for guardrail and chunking
+├── routers/                Student, admin, cron, Telegram and worker endpoints
+└── tests/                  Deterministic tests for guardrail, chunking and envelopes
 ```
 
 ### Frontend structure
@@ -289,11 +331,11 @@ frontend/src/
 
 ## Daily Automation Timeline
 
-Every job runs from a single hourly tick. Each job records its completion per date and student, so a late or repeated tick never sends a duplicate email or regenerates a quiz. A job that is still waiting (for example, an email before its quiz exists) is retried, and failed jobs retry a few times with randomised delays.
+Every job runs from a single hourly tick. Each job records its completion per date and student, so a late or repeated tick never sends a duplicate email or regenerates a quiz. A job that is still waiting (for example, an email before its quiz exists) is retried, and failed jobs retry a few times with randomised delays. With the queue enabled, the generate step is handed to Pub/Sub, which retries it independently.
 
 ```mermaid
 flowchart LR
-    A[13.00<br/>Quiz generated] --> B[14.00<br/>Link emailed]
+    A[11.00<br/>Quiz generated] --> B[12.00<br/>Link emailed]
     B --> C[19.00<br/>Evening reminder]
     C --> D[00.00<br/>Midnight reminder]
     D --> E[01.00<br/>Cutoff and re-plan]
@@ -303,26 +345,27 @@ flowchart LR
 
 ## Technology Stack
 
-| Layer                | Technology                                      | Why                                                        |
-| -------------------- | ----------------------------------------------- | ---------------------------------------------------------- |
-| **Frontend**         | React 19, Vite, Tailwind CSS v4                 | Fast builds, utility-first design, two distinct themes     |
-| **Math rendering**   | KaTeX                                           | Clean formulas in questions and explanations               |
-| **Routing**          | React Router                                    | Protected admin routes and student flows                   |
-| **Backend**          | Python 3.12, FastAPI, Pydantic                  | Typed APIs with automatic validation and docs              |
-| **AI orchestration** | LangGraph                                       | Explicit state machines with retry loops                   |
-| **AI models**        | Gemini Flash-Lite family, Gemini embeddings     | Structured JSON, embeddings for retrieval, OCR, low cost   |
-| **Document parsing** | pypdf, PyMuPDF, python-pptx                     | Text PDFs, page rendering for OCR, slide text              |
-| **Database**         | Cloud Firestore                                 | Serverless, scales to zero, stores text and vectors        |
-| **Compute**          | Cloud Run                                       | Container deployment, scales to zero, no servers to manage |
-| **Scheduling**       | Cloud Scheduler                                 | Managed cron in a specific timezone                        |
-| **Secrets**          | Secret Manager                                  | No credentials in code or images                           |
-| **Build and deploy** | Cloud Build, GitHub Actions                     | Source deploys, CI tests, deploy on push to main           |
-| **Identity for CI**  | Workload Identity Federation                    | GitHub deploys to GCP without stored keys                  |
-| **Hosting**          | Firebase Hosting                                | Global CDN, automatic HTTPS, rewrites `/api` to Cloud Run  |
-| **Email**            | Gmail SMTP                                      | Magic links and reminders                                  |
-| **Alerts**           | Telegram Bot API                                | Push notifications and admin commands                      |
-| **Auth**             | HMAC-signed admin tokens, bearer session tokens | Stateless admin access, student sessions                   |
-| **Testing**          | pytest                                          | Unit tests for guardrail rules and chunking                |
+| Layer                | Technology                                            | Why                                                        |
+| -------------------- | ----------------------------------------------------- | ---------------------------------------------------------- |
+| **Frontend**         | React 19, Vite, Tailwind CSS v4                       | Fast builds, utility-first design, two distinct themes     |
+| **Math rendering**   | KaTeX                                                 | Clean formulas in questions and explanations               |
+| **Routing**          | React Router                                          | Protected admin routes and student flows                   |
+| **Backend**          | Python 3.12, FastAPI, Pydantic                        | Typed APIs with automatic validation and docs              |
+| **AI orchestration** | LangGraph                                             | Explicit state machines with retry loops                   |
+| **AI models**        | Gemini Flash-Lite family, Gemini embeddings           | Structured JSON, embeddings for retrieval, OCR, low cost   |
+| **Document parsing** | pypdf, PyMuPDF, python-pptx                           | Text PDFs, page rendering for OCR, slide text              |
+| **Event bus**        | Cloud Pub/Sub                                         | Push delivery, retries, dead-letter topic, serverless      |
+| **Database**         | Cloud Firestore                                       | Serverless, scales to zero, stores text and vectors        |
+| **Compute**          | Cloud Run                                             | Container deployment, scales to zero, no servers to manage |
+| **Scheduling**       | Cloud Scheduler                                       | Managed cron in a specific timezone                        |
+| **Secrets**          | Secret Manager                                        | No credentials in code or images                           |
+| **Build and deploy** | Cloud Build, GitHub Actions                           | Source deploys, CI tests, deploy on push to main           |
+| **Identity for CI**  | Workload Identity Federation                          | GitHub deploys to GCP without stored keys                  |
+| **Hosting**          | Firebase Hosting                                      | Global CDN, automatic HTTPS, rewrites `/api` to Cloud Run  |
+| **Email**            | Gmail SMTP                                            | Magic links and reminders                                  |
+| **Alerts**           | Telegram Bot API                                      | Push notifications and admin commands                      |
+| **Auth**             | HMAC-signed admin tokens, bearer session tokens, OIDC | Stateless admin access, student sessions, verified pushes  |
+| **Testing**          | pytest                                                | Unit tests for guardrail rules, chunking and envelopes     |
 
 ---
 
@@ -333,6 +376,7 @@ The system is designed to run on free tiers at pilot scale. Costs are estimated 
 | Component         | What drives the cost                                         | Expected at pilot scale                                                                                          |
 | ----------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | Cloud Run         | Requests and instance time, scales to zero                   | Within free tier                                                                                                 |
+| Cloud Pub/Sub     | Messages published and delivered                             | Within free tier. About a few messages per student per day                                                       |
 | Firestore         | Reads, writes, storage                                       | Within free tier. Retrieval reads one document per chunk per subject, so a 40-chunk file costs 40 reads per quiz |
 | Cloud Scheduler   | Jobs                                                         | One job, within free tier                                                                                        |
 | Gemini generation | Tokens per quiz and per planner run                          | Low. Flash-Lite is the lowest-cost stable text model                                                             |
@@ -347,6 +391,7 @@ The system is designed to run on free tiers at pilot scale. Costs are estimated 
 - **Bounded uploads.** A 5 MB limit and a page cap per upload keep ingestion predictable.
 - **Retrieval is a small read.** Only the top five chunks enter each prompt, so generation input stays small.
 - **Lightest model for the job.** Routine generation and OCR use the cheapest stable Flash-Lite model, with a larger model only as fallback.
+- **Serverless messaging.** Pub/Sub replaces a broker that would bill while idle.
 - **Scale to zero.** Compute and database cost nothing while idle.
 
 ---
@@ -354,12 +399,14 @@ The system is designed to run on free tiers at pilot scale. Costs are estimated 
 ## Engineering Highlights
 
 - **Timezone correctness.** Quiz windows are defined in Asia/Jakarta. Cookie expiry is converted to UTC before it is sent to the browser.
-- **Exactly-once background work.** The cron dispatcher records each job per date and student, retries jobs that are waiting on data, and catches up after missed ticks.
+- **Exactly-once effects.** The cron dispatcher records each job per date and student, and the worker records each message ID. Redelivered or repeated triggers do not duplicate quizzes or emails.
+- **Event-driven retries.** Failed background work is retried by Pub/Sub with backoff and dead-lettered after five attempts, instead of being lost with the request.
 - **Server-side timing.** The 60-minute limit is enforced with a recorded start time, not the browser clock. Answers and explanations are returned only after submission.
 - **Plan integrity.** Locked days are enforced in code, not just in the prompt.
 - **Grounded generation.** Retrieved passages are the only source the quiz is told to use, with source labels on each chunk.
 - **Bias-resistant answer order.** Options are shuffled after generation, and the answer key is validated against exactly one option.
-- **Secure by default.** Admin password login with rate limiting, signed expiring tokens, a secret header for cron, and a chat-ID check for the Telegram bot.
+- **Secure by default.** Admin password login with rate limiting, signed expiring tokens, OIDC-verified worker requests, a secret header for cron, and a chat-ID check for the Telegram bot.
+- **Feature-flagged rollout.** New paths sit behind flags that default to off, so each change can be enabled, watched, and rolled back on its own.
 - **Graceful degradation.** If Gemini is unavailable, the planner keeps the previous plan, generation falls back to a second model, and the quiz job retries. If the AI summary fails, the Telegram alert still sends with the score. A subject with no material generates as before.
 - **Defensive read paths.** Dashboards and summaries tolerate incomplete records, such as a completed quiz with no score, instead of failing the whole page.
 
@@ -390,6 +437,7 @@ flowchart LR
 - **Backend:** built from source with Cloud Build and deployed to Cloud Run, with `--no-cpu-throttling` so background work finishes after a response is sent, and a 1800-second timeout for multi-job ticks and OCR uploads.
 - **Frontend:** built with Vite and served from Firebase Hosting, which forwards `/api/**` to Cloud Run. Students and admins share one origin, so session tokens and cookies work without cross-site workarounds.
 - **Secrets:** Gemini, SMTP, admin, cron and Telegram credentials live in Secret Manager and are injected at runtime.
+- **Messaging:** Pub/Sub topics, push subscriptions, a dead-letter topic and the invoker service account are provisioned with `gcloud`, and the worker's audience is set as a Cloud Run environment variable.
 - **Scheduling:** one Cloud Scheduler job calls the hourly tick. Cloud Run scales to zero when idle.
 
 ---
@@ -406,6 +454,7 @@ Juara Kelas is in a live pilot with two high school students and one administrat
 - How often AI proposals pass the guardrails on the first attempt
 - Whether the Telegram analysis leads to a concrete change in what the student studies
 - Reliability of scheduled jobs, emails and streak logic under real timing
+- Whether queued generation delivers every quiz on time, and how often a retry is needed
 
 **What is being adjusted based on what is learned**
 
@@ -413,15 +462,18 @@ Juara Kelas is in a live pilot with two high school students and one administrat
 - Chunk size, overlap and the number of retrieved passages
 - How strongly weak topics are prioritised
 - Tone and wording of prompts, emails and feedback
+- Retry and backoff settings for the queue
 
 **Results**
 
-RAG is newly deployed, so there are no retrieval results yet. The first measures will be the share of questions that trace back to an uploaded passage, and whether the student's scores on that material improve over the next few weeks. Small samples mean the findings are directional, not conclusive.
+RAG and the queue are newly deployed, so there are no measured results yet. The first measures will be the share of questions that trace back to an uploaded passage, whether the student's scores on that material improve over the next few weeks, and the on-time delivery rate of queued quiz generation. Small samples mean the findings are directional, not conclusive.
 
 ---
 
 ## Roadmap
 
+- **Submit on the queue.** Move the post-submit planner and Telegram alert to Pub/Sub, after a `notified_at` guard prevents duplicate alerts.
+- **Pending-event recovery.** Record failed publishes so a tick can republish them, so no grade-triggered work is lost.
 - **Subject list from the planner.** Lock the planner's subject names to the student's subject list, so every planned subject can have material attached.
 - **Firestore vector search.** Move retrieval from in-app cosine search to a native vector index as material grows.
 - **Retrieval evaluation.** Measure how often a question is supported by the retrieved passage.
@@ -437,7 +489,7 @@ RAG is newly deployed, so there are no retrieval results yet. The first measures
 ### Prerequisites
 
 - Python 3.12, Node.js 20+
-- A Google Cloud project with Firestore, Cloud Run and Scheduler enabled
+- A Google Cloud project with Firestore, Cloud Run, Scheduler and Pub/Sub enabled
 - A Gemini API key, a Gmail app password and a Telegram bot token
 
 ### Run locally
@@ -455,6 +507,8 @@ cd frontend
 npm install
 npm run dev                   # http://localhost:5173
 ```
+
+Queue features are off by default. Run locally without Pub/Sub, and the scheduled jobs run directly. To test the worker locally, set `GENERATE_VIA_QUEUE` and publish a message to a Pub/Sub emulator or a test topic.
 
 ### Run the tests
 
@@ -478,7 +532,7 @@ firebase deploy --only hosting
 
 **Bryan Noel** · Software Engineer · Singapore
 
-Open to conversations about Agentic AI systems, retrieval-augmented generation, cloud-native product engineering, and forward-deployed roles.
+Open to conversations about Agentic AI systems, retrieval-augmented generation, event-driven cloud architecture, and forward-deployed roles.
 
 ---
 
