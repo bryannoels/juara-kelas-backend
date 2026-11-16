@@ -59,7 +59,7 @@ jobs:
             --region ${{ vars.GCP_REGION }} \
             --project ${{ vars.GCP_PROJECT_ID }} \
             --no-cpu-throttling \
-            --timeout 900 \
+            --timeout 1800 \
             --quiet
 
   deploy-frontend:

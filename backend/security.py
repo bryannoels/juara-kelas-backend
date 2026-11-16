@@ -7,8 +7,10 @@ from datetime import timezone
 import logging
 
 from fastapi import Cookie, Header, HTTPException, Response
+from google.oauth2 import id_token as google_id_token
+from google.auth.transport import requests as google_requests
 
-from config import ADMIN_TOKEN_SECRET, ADMIN_TOKEN_TTL, COOKIE_SECURE, CRON_SECRET, now_wib, session_expiry
+from config import ADMIN_TOKEN_SECRET, ADMIN_TOKEN_TTL, COOKIE_SECURE, CRON_SECRET, now_wib, session_expiry, PUBSUB_AUDIENCE, PUBSUB_INVOKER_EMAIL
 from db import db, sha
 
 SESSION_COOKIE = "jk_session"
@@ -127,3 +129,18 @@ def require_student(
 
     logger.info("SESSION CHECK: authentication successful")
     return data["student_id"]
+
+
+def verify_pubsub_push(authorization: str | None) -> None:
+    """Accept only pushes carrying a Google-signed OIDC token from the invoker service account."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(401, "Token push tidak ada.")
+    token = authorization[7:].strip()
+    try:
+        claims = google_id_token.verify_oauth2_token(
+            token, google_requests.Request(), audience=PUBSUB_AUDIENCE
+        )
+    except ValueError:
+        raise HTTPException(401, "Token push tidak valid.")
+    if claims.get("email") != PUBSUB_INVOKER_EMAIL or not claims.get("email_verified"):
+        raise HTTPException(403, "Pengirim tidak diizinkan.")

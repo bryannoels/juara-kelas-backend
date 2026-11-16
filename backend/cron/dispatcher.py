@@ -8,10 +8,12 @@ from config import (
     JOB_RETRY_BASE_SECONDS,
     JOB_RETRY_JITTER_SECONDS,
     JOB_START_DELAY_SECONDS,
+    GENERATE_VIA_QUEUE,
     now_wib,
 )
 from cron.jobs import JOB_RUNNERS
 from db import db
+from services.queue import publish_generate
 
 # name, hour (Asia/Jakarta), quiz_day_shift
 # Jobs after midnight belong to the quiz of the previous calendar date.
@@ -70,6 +72,14 @@ def tick(now: datetime | None = None) -> dict:
             report[key] = "done"
             continue
 
+        if name == "generate" and GENERATE_VIA_QUEUE:
+            from services import repo
+            for student in repo.list_students():
+                if student.get("is_active", True):
+                    publish_generate(student["id"], quiz_date)
+            report[key] = "dispatched"
+            continue
+        
         results, attempts = _run_with_retry(name, quiz_date)
         done = not _has_failed(results)
         ref.set({

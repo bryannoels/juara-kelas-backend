@@ -2,6 +2,8 @@ fastapi
 uvicorn[standard]
 firebase-admin
 google-genai
+google-cloud-pubsub
+google-auth
 langgraph
 pydantic
 python-dotenv
@@ -10,3 +12,4 @@ python-pptx
 python-multipart
 pypdf
 pymupdf
+pytest

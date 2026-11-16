@@ -4,12 +4,13 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from agents.planner import run_planner_safe
-from config import TIME_LIMIT, active_quiz_date, now_wib, quiz_close_at, quiz_open_at
+from config import TIME_LIMIT, SUBMIT_VIA_QUEUE, active_quiz_date, now_wib, quiz_close_at, quiz_open_at
 from db import db, sha
 from schemas import ExchangeIn, ExamIn, SubmitIn
 from security import create_student_session, require_student
 from services import quizlogic, repo
 from services.notifications import notify_submission
+from services.queue import publish_submitted
 
 router = APIRouter()
 
@@ -123,8 +124,11 @@ def submit_quiz(body: SubmitIn, background: BackgroundTasks, student_id: str = D
 
     next_key = (qdate + timedelta(days=1)).isoformat()
     repo.lock_plan_day(student_id, next_key)
-    background.add_task(run_planner_safe, student_id, "quiz_submitted")
-    background.add_task(notify_submission, student_id, qkey)
+    if SUBMIT_VIA_QUEUE:
+        publish_submitted(student_id, qkey)
+    else:
+        background.add_task(run_planner_safe, student_id, "quiz_submitted")
+        background.add_task(notify_submission, student_id, qkey)
 
     review = quizlogic.review_payload({**quiz, **graded, "is_completed": True})
     return {

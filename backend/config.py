@@ -66,9 +66,19 @@ JOB_START_DELAY_SECONDS = (30, 50)          # random wait before the first attem
 JOB_RETRY_BASE_SECONDS = 300                # 5 minutes
 JOB_RETRY_JITTER_SECONDS = (10, 20)         # random extra on each retry
 
+# Telegram
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_ADMIN_CHAT_ID = os.getenv("TELEGRAM_ADMIN_CHAT_ID", "")
 TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
+
+# Pub/Sub (event-driven work)
+PUBSUB_PROJECT_ID = os.getenv("PUBSUB_PROJECT_ID", "bryannoels-juara-kelas")
+PUBSUB_TOPIC_GENERATE = os.getenv("PUBSUB_TOPIC_GENERATE", "quiz-generate")
+PUBSUB_TOPIC_SUBMITTED = os.getenv("PUBSUB_TOPIC_SUBMITTED", "quiz-submitted")
+PUBSUB_INVOKER_EMAIL = os.getenv("PUBSUB_INVOKER_EMAIL", "pubsub-invoker@bryannoels-juara-kelas.iam.gserviceaccount.com")
+PUBSUB_AUDIENCE = os.getenv("PUBSUB_AUDIENCE", "")  # set to the Cloud Run URL
+GENERATE_VIA_QUEUE = get_bool_env("GENERATE_VIA_QUEUE", False)
+SUBMIT_VIA_QUEUE = get_bool_env("SUBMIT_VIA_QUEUE", False)
 
 def now_wib() -> datetime:
     return datetime.now(TZ)

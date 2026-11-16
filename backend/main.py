@@ -2,7 +2,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import CORS_ORIGINS
-from routers import admin, cron, student, telegram
+from routers import admin, cron, student, telegram, worker
 
 app = FastAPI(title="Juara Kelas API")
 
@@ -20,6 +20,7 @@ api.include_router(admin.public)
 api.include_router(admin.admin)
 api.include_router(cron.router)
 api.include_router(telegram.router)
+api.include_router(worker.router)
 
 @api.get("/health")
 def health():
