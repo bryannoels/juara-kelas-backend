@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Calendar from "../components/admin/Calendar";
 import MaterialsTab from "../components/admin/MaterialsTab";
+import AdminHistoryTab from "../components/admin/AdminHistoryTab";
 import {
   NotesTab,
   ResultsTab,
@@ -20,6 +21,7 @@ const TABS = [
   ["notes", "Catatan"],
   ["settings", "Pengaturan"],
   ["materials", "Materi"],
+  ["history", "Riwayat"],
 ];
 
 export default function Admin() {
@@ -127,18 +129,19 @@ export default function Admin() {
       {data && tab === "notes" && (
         <NotesTab data={data} studentId={studentId} onChanged={refetch} />
       )}
+      {tab === "history" && <AdminHistoryTab studentId={studentId} />}
+      {tab === "materials" && (
+        <MaterialsTab
+          studentId={studentId}
+          subjects={data?.student?.subjects ?? []}
+        />
+      )}
       {data && tab === "settings" && (
         <SettingsTab
           data={data}
           studentId={studentId}
           onChanged={refetch}
           onStudentAdded={() => loadStudents()}
-        />
-      )}
-      {tab === "materials" && (
-        <MaterialsTab
-          studentId={studentId}
-          subjects={data?.student?.subjects ?? []}
         />
       )}
     </Shell>

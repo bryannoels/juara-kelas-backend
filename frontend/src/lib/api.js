@@ -79,6 +79,17 @@ export const api = {
       body: exam,
       admin: true,
     }),
+  updateExam: (studentId, examId, body) =>
+    request(`/admin/students/${studentId}/exams/${examId}`, {
+      method: "PUT",
+      body,
+      admin: true,
+    }),
+  deleteExam: (studentId, examId) =>
+    request(`/admin/students/${studentId}/exams/${examId}`, {
+      method: "DELETE",
+      admin: true,
+    }),
   addNote: (id, text) =>
     request(`/admin/students/${id}/notes`, {
       method: "POST",
@@ -123,4 +134,13 @@ export const api = {
       method: "DELETE",
       admin: true,
     }),
+  calendar: () => request("/me/calendar"),
+  history: () => request("/me/history"),
+  historyDetail: (date) => request(`/me/history/${date}`),
+  updateExamTopics: (examId, topics) =>
+    request(`/me/exams/${examId}/topics`, { method: "PUT", body: { topics } }),
+  adminHistory: (id) =>
+    request(`/admin/students/${id}/history`, { admin: true }),
+  adminHistoryDetail: (id, date) =>
+    request(`/admin/students/${id}/history/${date}`, { admin: true }),
 };

@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, File, Form, Uplo
 
 from agents.planner import PlannerError, run_planner
 from config import ADMIN_PASSWORD, ADMIN_TOKEN_SECRET, active_quiz_date, now_wib, quiz_close_at
-from schemas import AdminLoginIn, ExamIn, NoteIn, StudentIn, StudentSettingsIn
+from schemas import AdminLoginIn, ExamIn, NoteIn, StudentIn, StudentSettingsIn, ExamUpdateIn
 from security import check_login_rate, create_admin_token, require_admin
 from services import quizlogic, repo, materials
 from services.quizlogic import parse_date
 from cron.dispatcher import JOB_RUNNERS
+from datetime import timedelta
 
 public = APIRouter(prefix="/admin")
 admin = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
@@ -135,6 +136,40 @@ def add_exam(student_id: str, body: ExamIn):
         return {"status": "success", "plan_updated": False, "message": str(e)}
 
 
+@admin.put("/students/{student_id}/exams/{exam_id}")
+def update_exam_endpoint(student_id: str, exam_id: str, body: ExamUpdateIn):
+    exam = repo.get_exam(exam_id)
+    if not exam or exam.get("student_id") != student_id:
+        raise HTTPException(404, "Ujian tidak ditemukan.")
+    fields = body.model_dump(exclude_none=True)
+    if "date" in fields:
+        try:
+            parse_date(fields["date"])
+        except ValueError:
+            raise HTTPException(422, "Format tanggal harus YYYY-MM-DD.")
+    if not fields:
+        return {"status": "skipped", "message": "Tidak ada perubahan."}
+    repo.update_exam(exam_id, fields)
+    try:
+        run_planner(student_id, "exam_updated")
+        return {"status": "success", "plan_updated": True}
+    except PlannerError as e:
+        return {"status": "success", "plan_updated": False, "message": str(e)}
+
+
+@admin.delete("/students/{student_id}/exams/{exam_id}")
+def delete_exam_endpoint(student_id: str, exam_id: str):
+    exam = repo.get_exam(exam_id)
+    if not exam or exam.get("student_id") != student_id:
+        raise HTTPException(404, "Ujian tidak ditemukan.")
+    repo.delete_exam(exam_id)
+    try:
+        run_planner(student_id, "exam_deleted")
+    except PlannerError:
+        pass
+    return {"status": "success"}
+
+
 @admin.post("/students/{student_id}/notes")
 def add_note(student_id: str, body: NoteIn):
     repo.add_note(student_id, body.text)
@@ -202,3 +237,58 @@ def list_materials(student_id: str):
 def delete_material(student_id: str, file_hash: str):
     removed = repo.delete_material_file(student_id, file_hash)
     return {"status": "success", "removed": removed}
+
+
+@admin.get("/students/{student_id}/history")
+def admin_history(student_id: str):
+    if not repo.get_student(student_id):
+        raise HTTPException(404, "Siswa tidak ditemukan.")
+    now = now_wib()
+    active = active_quiz_date(now)
+    since = (active - timedelta(days=60)).isoformat()
+    rows = []
+    for q in repo.student_quizzes(student_id, since):
+        if q["date"] >= active.isoformat() and not q.get("is_completed"):
+            continue
+        rows.append({
+            "date": q["date"],
+            "subjects": q.get("subjects", []),
+            "book_type": q.get("book_type"),
+            "is_completed": bool(q.get("is_completed")),
+            "missed": not q.get("is_completed") and q["date"] < active.isoformat(),
+            "score": q.get("score"),
+            "total": q.get("total"),
+        })
+    return {"history": list(reversed(rows))}
+
+
+@admin.get("/students/{student_id}/history/{quiz_date}")
+def admin_history_detail(student_id: str, quiz_date: str):
+    try:
+        parse_date(quiz_date)
+    except ValueError:
+        raise HTTPException(422, "Format tanggal harus YYYY-MM-DD.")
+    quiz = repo.get_quiz(student_id, quiz_date)
+    if not quiz:
+        raise HTTPException(404, "Kuis tidak ditemukan.")
+    answers = quiz.get("answers") or [None] * len(quiz["questions"])
+    results = [
+        {
+            "question": q["question"],
+            "options": q["options"],
+            "your_answer": answers[i] if i < len(answers) else None,
+            "correct_answer": q["correct_answer"],
+            "explanation": q["explanation"],
+            "is_correct": bool(answers[i]) and answers[i] == q["correct_answer"] if i < len(answers) else False,
+            "answered": bool(answers[i]) if i < len(answers) else False,
+        }
+        for i, q in enumerate(quiz["questions"])
+    ]
+    return {
+        "date": quiz_date,
+        "subjects": quiz.get("subjects", []),
+        "is_completed": bool(quiz.get("is_completed")),
+        "score": quiz.get("score"),
+        "total": quiz.get("total"),
+        "results": results,
+    }

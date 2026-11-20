@@ -95,6 +95,19 @@ def add_exam(student_id: str, subject: str, date_str: str, topics: list[str], cr
         "created_by": created_by,
         "created_at": now_wib().isoformat(),
     })
+    
+    
+def update_exam(exam_id: str, fields: dict) -> None:
+    db.collection("exams").document(exam_id).update({**fields, "updated_at": now_wib().isoformat()})
+
+
+def get_exam(exam_id: str):
+    snap = db.collection("exams").document(exam_id).get()
+    return {**snap.to_dict(), "id": snap.id} if snap.exists else None
+
+
+def delete_exam(exam_id: str) -> None:
+    db.collection("exams").document(exam_id).delete()
 
 
 # ---- admin notes ----

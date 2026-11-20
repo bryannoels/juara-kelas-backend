@@ -3,6 +3,7 @@ import { api } from "../../lib/api";
 import { formatLong } from "../../lib/dates";
 import { Badge, Button, Field, Notice, Panel, inputClass } from "../ui";
 import ExamForm from "./ExamForm";
+import ExamEditRow from "./ExamEditRow";
 
 const STATE_LABEL = {
   buka: "Terbuka",
@@ -16,6 +17,7 @@ const STATE_LABEL = {
 export function TodayTab({ data, todayKey, studentId, onChanged }) {
   const [replanning, setReplanning] = useState(false);
   const [error, setError] = useState("");
+  const [editingId, setEditingId] = useState(null);
 
   const replan = async () => {
     setReplanning(true);
@@ -27,6 +29,16 @@ export function TodayTab({ data, todayKey, studentId, onChanged }) {
       setError(e.message);
     } finally {
       setReplanning(false);
+    }
+  };
+
+  const removeExam = async (examId) => {
+    if (!window.confirm("Hapus ujian ini?")) return;
+    try {
+      await api.deleteExam(studentId, examId);
+      onChanged();
+    } catch (e) {
+      setError(e.message);
     }
   };
 
@@ -102,17 +114,53 @@ export function TodayTab({ data, todayKey, studentId, onChanged }) {
             <p className="font-bold">Belum ada ujian.</p>
           ) : (
             <ul className="flex flex-col gap-2">
-              {data.exams
-                .filter((e) => e.date)
-                .map((e) => (
-                  <li
-                    key={e.id ?? `${e.date}-${e.subject}`}
-                    className="flex justify-between border-2 border-ink px-4 py-2 font-bold"
-                  >
-                    <span>{e.subject}</span>
-                    <span className="capitalize">{formatLong(e.date)}</span>
+              {data.exams.map((e) =>
+                editingId === e.id ? (
+                  <li key={e.id}>
+                    <ExamEditRow
+                      exam={e}
+                      studentId={studentId}
+                      todayKey={todayKey}
+                      onSaved={() => {
+                        setEditingId(null);
+                        onChanged();
+                      }}
+                      onCancel={() => setEditingId(null)}
+                    />
                   </li>
-                ))}
+                ) : (
+                  <li
+                    key={e.id}
+                    className="flex items-center justify-between gap-2 border-2 border-ink px-4 py-2 font-bold"
+                  >
+                    <div>
+                      <p>{e.subject}</p>
+                      <p className="text-sm capitalize">{formatLong(e.date)}</p>
+                      {e.topics?.length > 0 && (
+                        <p className="text-xs font-medium">
+                          {e.topics.join(", ")}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="plain"
+                        className="px-3 py-1 text-sm"
+                        onClick={() => setEditingId(e.id)}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        variant="plain"
+                        className="px-3 py-1 text-sm"
+                        onClick={() => removeExam(e.id)}
+                      >
+                        Hapus
+                      </Button>
+                    </div>
+                  </li>
+                ),
+              )}
             </ul>
           )}
         </Panel>

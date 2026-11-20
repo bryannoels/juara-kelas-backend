@@ -170,3 +170,101 @@ def add_my_exam(body: ExamIn, background: BackgroundTasks, student_id: str = Dep
     repo.add_exam(student_id, body.subject, body.date, body.topics, "student")
     background.add_task(run_planner_safe, student_id, "exam_added")
     return {"status": "success", "message": "Ujian tersimpan. AI menyusun ulang jadwal di latar belakang."}
+
+
+@router.get("/me/history")
+def history(student_id: str = Depends(require_student)):
+    """Past quizzes with scores. Completed and missed, never today's open quiz."""
+    now = now_wib()
+    active = active_quiz_date(now)
+    since = (active - timedelta(days=60)).isoformat()
+    rows = []
+    for q in repo.student_quizzes(student_id, since):
+        if q["date"] >= active.isoformat() and not q.get("is_completed"):
+            continue  # the active quiz is still in progress
+        rows.append({
+            "date": q["date"],
+            "subjects": q.get("subjects", []),
+            "book_type": q.get("book_type"),
+            "is_completed": bool(q.get("is_completed")),
+            "missed": not q.get("is_completed") and q["date"] < active.isoformat(),
+            "score": q.get("score"),
+            "total": q.get("total"),
+        })
+    return {"history": list(reversed(rows))}
+
+
+@router.get("/me/history/{quiz_date}")
+def history_detail(quiz_date: str, student_id: str = Depends(require_student)):
+    """Full review for a past quiz: questions, the student's answers, and explanations."""
+    try:
+        d = quizlogic.parse_date(quiz_date)
+    except ValueError:
+        raise HTTPException(422, "Format tanggal harus YYYY-MM-DD.")
+    if d >= active_quiz_date(now_wib()):
+        raise HTTPException(403, "Pembahasan tersedia setelah kuis selesai.")
+    quiz = repo.get_quiz(student_id, quiz_date)
+    if not quiz:
+        raise HTTPException(404, "Kuis tidak ditemukan.")
+    answers = quiz.get("answers") or [None] * len(quiz["questions"])
+    results = [
+        {
+            "question": q["question"],
+            "options": q["options"],
+            "your_answer": answers[i] if i < len(answers) else None,
+            "correct_answer": q["correct_answer"],
+            "explanation": q["explanation"],
+            "is_correct": answers[i] == q["correct_answer"] if i < len(answers) and answers[i] else False,
+            "answered": bool(answers[i]) if i < len(answers) else False,
+        }
+        for i, q in enumerate(quiz["questions"])
+    ]
+    return {
+        "date": quiz_date,
+        "subjects": quiz.get("subjects", []),
+        "is_completed": bool(quiz.get("is_completed")),
+        "score": quiz.get("score"),
+        "total": quiz.get("total"),
+        "results": results,
+    }
+
+
+@router.get("/me/calendar")
+def calendar(student_id: str = Depends(require_student)):
+    """Exams and past quiz results only. Planned and locked future quizzes are never returned."""
+    now = now_wib()
+    active = active_quiz_date(now)
+    since = (active - timedelta(days=60)).isoformat()
+    quizzes = {q["date"]: q for q in repo.student_quizzes(student_id, since)}
+    days = {}
+    for d, q in quizzes.items():
+        if d >= active.isoformat() and not q.get("is_completed"):
+            continue
+        days[d] = {
+            "status": "selesai" if q.get("is_completed") else "terlewat",
+            "subjects": q.get("subjects", []),
+            "score": q.get("score"),
+            "total": q.get("total"),
+        }
+    exams = [
+        {"id": e["id"], "subject": e["subject"], "date": e["date"], "topics": e.get("topics", [])}
+        for e in repo.student_exams(student_id)
+        if e.get("date", "") >= since
+    ]
+    return {"days": days, "exams": exams}
+
+
+class ExamTopicsIn(BaseModel):
+    topics: list[str] = []
+
+
+@router.put("/me/exams/{exam_id}/topics")
+def update_my_exam_topics(exam_id: str, body: ExamTopicsIn, background: BackgroundTasks,
+                          student_id: str = Depends(require_student)):
+    exam = repo.get_exam(exam_id)
+    if not exam or exam.get("student_id") != student_id:
+        raise HTTPException(404, "Ujian tidak ditemukan.")
+    topics = [t.strip()[:80] for t in body.topics if t.strip()][:15]
+    repo.update_exam(exam_id, {"topics": topics})
+    background.add_task(run_planner_safe, student_id, "exam_topics_updated")
+    return {"status": "success", "topics": topics}

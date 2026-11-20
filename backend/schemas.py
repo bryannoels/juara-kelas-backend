@@ -33,6 +33,12 @@ class ExamIn(BaseModel):
     subject: str = Field(min_length=1, max_length=60)
     date: str
     topics: list[str] = []
+    
+
+class ExamUpdateIn(BaseModel):
+    subject: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    date: Optional[str] = None
+    topics: Optional[list[str]] = None
 
 
 class NoteIn(BaseModel):

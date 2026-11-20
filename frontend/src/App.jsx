@@ -6,6 +6,7 @@ import HomePage from "./pages/HomePage";
 import QuizPage from "./pages/QuizPage";
 import ResultPage from "./pages/ResultPage";
 import StartPage from "./pages/StartPage";
+import HistoryPage from "./pages/HistoryPage";
 
 export default function App() {
   return (
@@ -20,6 +21,7 @@ export default function App() {
         <Route element={<RequireAdmin />}>
           <Route path="/admin" element={<Admin />} />
         </Route>
+        <Route path="/riwayat" element={<HistoryPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -7,6 +7,7 @@ import {
   PuffyButton,
   StudentShell,
 } from "../components/student/ui";
+import CalendarView from "../components/student/CalendarView";
 import { ApiError, api } from "../lib/api";
 import { formatLong } from "../lib/dates";
 
@@ -16,27 +17,120 @@ const TIME = (iso) =>
     minute: "2-digit",
   });
 
+const INPUT =
+  "rounded-2xl border-2 border-[#EADDF5] bg-white px-4 py-3 font-semibold dark:border-[#3A3150] dark:bg-[#1B1728]";
+
+function ExamTopicsEditor({ exam, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const [topics, setTopics] = useState((exam.topics ?? []).join(", "));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const save = async () => {
+    setBusy(true);
+    setMsg("");
+    try {
+      await api.updateExamTopics(
+        exam.id,
+        topics
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean),
+      );
+      setEditing(false);
+      onSaved();
+    } catch (e) {
+      setMsg(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="font-bold">
+            {exam.subject} · {formatLong(exam.date)}
+          </p>
+          {exam.topics?.length > 0 && (
+            <p className="text-sm font-semibold opacity-70">
+              {exam.topics.join(", ")}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="shrink-0 rounded-full bg-white px-3 py-1 text-sm font-black dark:bg-[#26213A]"
+        >
+          Edit topik
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="font-bold">
+        {exam.subject} · {formatLong(exam.date)}
+      </p>
+      <input
+        value={topics}
+        onChange={(e) => setTopics(e.target.value)}
+        placeholder="Topik (pisahkan dengan koma)"
+        className={INPUT}
+      />
+      <div className="flex gap-2">
+        <PuffyButton
+          variant="mint"
+          onClick={save}
+          disabled={busy}
+          className="py-2 text-sm"
+        >
+          {busy ? "Menyimpan…" : "Simpan"}
+        </PuffyButton>
+        <PuffyButton
+          variant="ghost"
+          onClick={() => setEditing(false)}
+          className="py-2 text-sm"
+        >
+          Batal
+        </PuffyButton>
+      </div>
+      {msg && <p className="text-sm font-semibold">{msg}</p>}
+    </div>
+  );
+}
+
 export default function HomePage() {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
+  const [calendar, setCalendar] = useState(null);
   const [error, setError] = useState("");
   const [exam, setExam] = useState({ subject: "", date: "", topics: "" });
   const [examMsg, setExamMsg] = useState("");
 
-  const load = useCallback(
-    () =>
-      api
-        .home()
-        .then(setData)
-        .catch((e) =>
-          setError(
-            e instanceof ApiError && e.status === 401
-              ? "Sesi berakhir. Buka lagi link di emailmu ya."
-              : e.message,
-          ),
+  const todayKey = new Date().toLocaleDateString("sv-SE", {
+    timeZone: "Asia/Jakarta",
+  });
+
+  const load = useCallback(() => {
+    api
+      .home()
+      .then(setData)
+      .catch((e) =>
+        setError(
+          e instanceof ApiError && e.status === 401
+            ? "Sesi berakhir. Buka lagi link di emailmu ya."
+            : e.message,
         ),
-    [],
-  );
+      );
+    api
+      .calendar()
+      .then(setCalendar)
+      .catch(() => setCalendar(null));
+  }, []);
 
   useEffect(() => {
     load();
@@ -164,6 +258,22 @@ export default function HomePage() {
         </Card>
       )}
 
+      {calendar && (
+        <div className="mb-4">
+          <CalendarView
+            data={calendar}
+            todayKey={todayKey}
+            onSelect={(d) => navigate(`/riwayat?date=${d}`)}
+          />
+        </div>
+      )}
+
+      <div className="mb-4">
+        <PuffyButton variant="ghost" onClick={() => navigate("/riwayat")}>
+          Riwayat & Pembahasan
+        </PuffyButton>
+      </div>
+
       <Card className="mb-4">
         <h2 className="text-xl font-black">Ujian kamu</h2>
         {data.exams.length === 0 ? (
@@ -171,18 +281,13 @@ export default function HomePage() {
             Belum ada ujian. Tambah biar AI bantu persiapannya.
           </p>
         ) : (
-          <ul className="mt-3 flex flex-col gap-2">
+          <ul className="mt-3 flex flex-col gap-3">
             {data.exams.map((e) => (
               <li
-                key={`${e.date}-${e.subject}`}
-                className="rounded-2xl bg-[#FFF3C4] px-4 py-3 font-bold dark:bg-[#3A3218]"
+                key={e.id ?? `${e.date}-${e.subject}`}
+                className="rounded-2xl bg-[#FFF3C4] px-4 py-3 dark:bg-[#3A3218]"
               >
-                {e.subject} · {formatLong(e.date)}
-                {e.topics?.length > 0 && (
-                  <span className="block text-sm font-semibold opacity-70">
-                    {e.topics.join(", ")}
-                  </span>
-                )}
+                <ExamTopicsEditor exam={e} onSaved={load} />
               </li>
             ))}
           </ul>
@@ -194,20 +299,20 @@ export default function HomePage() {
             placeholder="Mapel, misal Biologi"
             value={exam.subject}
             onChange={(e) => setExam({ ...exam, subject: e.target.value })}
-            className="rounded-2xl border-2 border-[#EADDF5] bg-white px-4 py-3 font-semibold dark:border-[#3A3150] dark:bg-[#1B1728]"
+            className={INPUT}
           />
           <input
             required
             type="date"
             value={exam.date}
             onChange={(e) => setExam({ ...exam, date: e.target.value })}
-            className="rounded-2xl border-2 border-[#EADDF5] bg-white px-4 py-3 font-semibold dark:border-[#3A3150] dark:bg-[#1B1728]"
+            className={INPUT}
           />
           <input
             placeholder="Topik (pisahkan dengan koma)"
             value={exam.topics}
             onChange={(e) => setExam({ ...exam, topics: e.target.value })}
-            className="rounded-2xl border-2 border-[#EADDF5] bg-white px-4 py-3 font-semibold dark:border-[#3A3150] dark:bg-[#1B1728]"
+            className={INPUT}
           />
           <PuffyButton variant="ghost" type="submit">
             Tambah Ujian
