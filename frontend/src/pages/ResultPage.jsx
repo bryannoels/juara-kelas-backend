@@ -11,15 +11,74 @@ import {
 } from "../components/student/ui";
 import { api } from "../lib/api";
 import { formatLong } from "../lib/dates";
+import { explainMistake } from "../lib/hybridAI";
+
+function ExplainPanel({ r }) {
+  const [ai, setAi] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [aiErr, setAiErr] = useState("");
+
+  const askAi = async () => {
+    setLoading(true);
+    setAiErr("");
+    try {
+      setAi(
+        await explainMistake({
+          question: r.question,
+          options: r.options,
+          correctAnswer: r.correct_answer,
+          yourAnswer: r.your_answer ?? "(tidak dijawab)",
+        }),
+      );
+    } catch (e) {
+      setAiErr(e.message || "Gagal memuat penjelasan. Coba lagi sebentar.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      <PuffyButton
+        variant="ghost"
+        onClick={askAi}
+        disabled={loading}
+        className="py-2 text-sm"
+      >
+        {loading
+          ? "Sedang menjelaskan…"
+          : ai
+            ? "✨ Jelaskan lagi"
+            : "✨ Jelaskan kesalahan ini"}
+      </PuffyButton>
+
+      {aiErr && (
+        <p className="mt-2 text-sm font-semibold text-[#B4324F]">{aiErr}</p>
+      )}
+
+      {ai && (
+        <div className="mt-3 rounded-2xl bg-white/70 p-4 text-sm leading-relaxed dark:bg-black/20">
+          <span className="mb-2 inline-block rounded-full bg-[#E7E0FF] px-3 py-1 text-xs font-black text-[#2B2140]">
+            {ai.path === "Lokal" ? "📱 Lokal" : "☁️ Cloud"}
+          </span>
+          <p className="whitespace-pre-line font-medium">{ai.text}</p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function ResultItem({ r, n }) {
   const [open, setOpen] = useState(!r.is_correct);
+
   return (
     <Card tone={r.is_correct ? "mint" : "rose"} className="mb-3">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-bold opacity-70">Soal {n}</p>
         <span
-          className={`rounded-full px-3 py-1 text-xs font-black ${r.is_correct ? "bg-[#4FBF8C] text-white" : "bg-[#E06A9A] text-white"}`}
+          className={`rounded-full px-3 py-1 text-xs font-black ${
+            r.is_correct ? "bg-[#4FBF8C] text-white" : "bg-[#E06A9A] text-white"
+          }`}
         >
           {r.is_correct ? "Benar" : "Salah"}
         </span>
@@ -49,6 +108,8 @@ function ResultItem({ r, n }) {
           <Latex>{r.explanation}</Latex>
         </div>
       )}
+
+      {!r.is_correct && <ExplainPanel r={r} />}
     </Card>
   );
 }
