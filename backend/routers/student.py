@@ -18,21 +18,27 @@ router = APIRouter()
 @router.post("/auth/exchange")
 def exchange(body: ExchangeIn, response: Response):
     snap = db.collection("magic_links").document(sha(body.token)).get()
+
     if not snap.exists:
         raise HTTPException(404, "Link tidak valid.")
+
     link = snap.to_dict()
-    if link["expires_at"] <= now_wib():
+
+    if link.get("expires_at") is None or link["expires_at"] <= now_wib():
         raise HTTPException(410, "Link sudah kedaluwarsa.")
+
     student = repo.get_student(link["student_id"])
+
     if not student:
         raise HTTPException(404, "Siswa tidak ditemukan.")
 
     session_token = create_student_session(response, student["id"])
 
-    quiz = repo.get_quiz(student["id"], link["quiz_date"])
-    if quiz and not quiz.get("is_opened"):
-        repo.update_quiz(student["id"], link["quiz_date"], {"is_opened": True})
-    return {"status": "success", "name": student.get("name", ""), "token": session_token}
+    return {
+        "status": "success",
+        "name": student.get("name", ""),
+        "token": session_token,
+    }
 
 
 @router.get("/me/home")

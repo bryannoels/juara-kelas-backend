@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 
-export function useDashboard(studentId) {
-  const [state, setState] = useState({ data: null, loading: true, error: "" });
+export function useDashboard() {
+  const [state, setState] = useState({
+    data: null,
+    loading: true,
+    error: "",
+  });
 
   const refetch = useCallback(async () => {
-    if (!studentId) return;
     try {
-      const data = await api.dashboard(studentId);
+      const data = await api.home();
       setState({ data, loading: false, error: "" });
     } catch (e) {
-      setState((s) => ({
-        ...s,
+      setState({
+        data: null,
         loading: false,
         error: e.message || "Gagal memuat data",
-      }));
+      });
     }
-  }, [studentId]);
+  }, []);
 
   useEffect(() => {
     refetch();

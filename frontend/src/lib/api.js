@@ -50,8 +50,6 @@ async function request(path, { method = "GET", body, admin = false } = {}) {
 
 export const api = {
   // student
-  exchange: (token) =>
-    request("/auth/exchange", { method: "POST", body: { token } }),
   home: () => request("/me/home"),
   startQuiz: () => request("/me/quiz/start", { method: "POST" }),
   submitQuiz: (answers) =>
