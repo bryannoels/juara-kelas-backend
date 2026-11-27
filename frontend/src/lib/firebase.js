@@ -1,5 +1,9 @@
 import { initializeApp } from "firebase/app";
-import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
+import {
+  initializeAppCheck,
+  ReCaptchaEnterpriseProvider,
+  ReCaptchaV3Provider,
+} from "firebase/app-check";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "firebase/ai";
 
 const app = initializeApp({
@@ -15,10 +19,19 @@ if (import.meta.env.VITE_APPCHECK_DEBUG_TOKEN) {
     import.meta.env.VITE_APPCHECK_DEBUG_TOKEN;
 }
 
+const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
+
+if (!siteKey) {
+  throw new Error("Missing VITE_RECAPTCHA_SITE_KEY");
+}
+
 initializeAppCheck(app, {
-  provider: new ReCaptchaV3Provider(import.meta.env.VITE_RECAPTCHA_SITE_KEY),
+  provider: new ReCaptchaEnterpriseProvider(siteKey),
   isTokenAutoRefreshEnabled: true,
 });
 
-export const ai = getAI(app, { backend: new GoogleAIBackend() });
+export const ai = getAI(app, {
+  backend: new GoogleAIBackend(),
+});
+
 export { getGenerativeModel };
