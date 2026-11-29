@@ -13,7 +13,7 @@ export async function explainMistake({
   const model = getGenerativeModel(ai, {
     mode: "prefer_on_device",
     inCloudParams: {
-      model: "gemini-2.5-flash-lite",
+      model: "gemini-3.5-flash-lite",
       systemInstruction: SYSTEM,
     },
     onDeviceParams: { systemInstruction: SYSTEM },
