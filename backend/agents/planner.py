@@ -7,7 +7,6 @@ from langgraph.graph import END, StateGraph
 from agents.guardrail import check_plan
 from config import MAX_PLAN_ATTEMPTS, PLAN_HORIZON_DAYS, PLANNER_THINKING, active_quiz_date, now_wib
 from schemas import StudyPlan
-from services.gemini import generate_structured
 
 PLANNER_SYSTEM = """
 Kamu adalah agen perencana belajar untuk "Juara Kelas", pelatih kuis harian untuk siswi SMA di Indonesia.
@@ -168,6 +167,8 @@ def gather(state: PlanState) -> dict:
 
 
 def draft(state: PlanState) -> dict:
+    from services.gemini import generate_structured
+    
     feedback = ""
     if state.get("violations"):
         feedback = "\nPERBAIKI: rencana sebelumnya melanggar aturan berikut. Buat ulang seluruh rencana:\n- " + "\n- ".join(state["violations"])
