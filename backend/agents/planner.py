@@ -7,7 +7,6 @@ from langgraph.graph import END, StateGraph
 from agents.guardrail import check_plan
 from config import MAX_PLAN_ATTEMPTS, PLAN_HORIZON_DAYS, PLANNER_THINKING, active_quiz_date, now_wib
 from schemas import StudyPlan
-from services import repo
 from services.gemini import generate_structured
 
 PLANNER_SYSTEM = """
@@ -73,6 +72,8 @@ def _digest(quiz: dict, today_str: str) -> dict:
 
 
 def gather(state: PlanState) -> dict:
+    from services import repo
+    
     sid = state["student_id"]
     now = now_wib()
     start = active_quiz_date(now)
@@ -355,6 +356,8 @@ def route_after_guardrail(state: PlanState):
 
 
 def persist(state: PlanState) -> dict:
+    from services import repo
+    
     sid = state["student_id"]
     stored = repo.get_plan(sid)["days"]
     horizon = set(state["horizon"])
