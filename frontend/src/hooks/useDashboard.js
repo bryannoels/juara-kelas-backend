@@ -9,8 +9,9 @@ export function useDashboard() {
   });
 
   const refetch = useCallback(async () => {
+    if (!studentId) return;
     try {
-      const data = await api.home();
+      const data = await api.dashboard(studentId);
       setState({ data, loading: false, error: "" });
     } catch (e) {
       setState({
@@ -19,7 +20,7 @@ export function useDashboard() {
         error: e.message || "Gagal memuat data",
       });
     }
-  }, []);
+  }, [studentId]);
 
   useEffect(() => {
     refetch();
