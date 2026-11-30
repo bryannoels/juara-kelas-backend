@@ -34,3 +34,4 @@ run-env.yaml
 frontend/skills-lock.json
 
 .DS_Store
+backend/seed_demo.py
