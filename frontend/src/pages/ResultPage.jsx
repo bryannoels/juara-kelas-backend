@@ -22,14 +22,13 @@ function ExplainPanel({ r }) {
     setLoading(true);
     setAiErr("");
     try {
-      setAi(
-        await explainMistake({
-          question: r.question,
-          options: r.options,
-          correctAnswer: r.correct_answer,
-          yourAnswer: r.your_answer ?? "(tidak dijawab)",
-        }),
-      );
+      const result = await explainMistake({
+        question: r.question,
+        options: Array.isArray(r.options) ? r.options : [],
+        correctAnswer: r.correct_answer,
+        yourAnswer: r.your_answer ?? "(tidak dijawab)",
+      });
+      setAi(result);
     } catch (e) {
       setAiErr(e.message || "Gagal memuat penjelasan. Coba lagi sebentar.");
     } finally {
@@ -38,18 +37,19 @@ function ExplainPanel({ r }) {
   };
 
   return (
-    <div className="mt-3">
+    <div className="mt-4 border-t border-[#E7DCEB] pt-3 dark:border-[#443A55]">
       <PuffyButton
-        variant="ghost"
+        type="button"
+        variant="mint"
         onClick={askAi}
         disabled={loading}
-        className="py-2 text-sm"
+        className="py-3 text-sm"
       >
         {loading
-          ? "Sedang menjelaskan…"
+          ? "Sedang menjelaskan..."
           : ai
-            ? "✨ Jelaskan lagi"
-            : "✨ Jelaskan kesalahan ini"}
+            ? "Jelaskan lagi dengan AI"
+            : "✨ Jelaskan kesalahan ini dengan AI"}
       </PuffyButton>
 
       {aiErr && (
@@ -109,7 +109,10 @@ function ResultItem({ r, n }) {
         </div>
       )}
 
-      {!r.is_correct && <ExplainPanel r={r} />}
+      <div className="mt-4 rounded-xl bg-yellow-200 p-3 text-black">
+        DEBUG: is_correct = {String(r.is_correct)}
+        <ExplainPanel r={r} />
+      </div>
     </Card>
   );
 }
@@ -122,7 +125,10 @@ export default function ResultPage() {
   useEffect(() => {
     api
       .review()
-      .then(setData)
+      .then((result) => {
+        console.log("REVIEW DATA:", result);
+        setData(result);
+      })
       .catch((e) => setError(e.message));
   }, []);
 
