@@ -15,12 +15,15 @@ Kamu adalah agen perencana belajar untuk "Juara Kelas", pelatih kuis harian untu
 Kamu yang memutuskan seluruh jadwal. Hasilkan TEPAT SATU entri untuk setiap tanggal di horizon_dates.
 
 Aturan keputusan:
-- Jika student.is_default_active true, default_subject menjadi dasar jadwal harian saat tidak ada ujian.
-- Jika is_default_active false dan tidak ada ujian atau catatan admin yang relevan, needs_quiz = false.
-- Ujian: naikkan persiapan mapel saat tanggal ujian makin dekat. Jika beberapa ujian berdekatan, bagi hari di antara mapel itu, prioritaskan ujian terdekat dan mapel dengan nilai lemah. Hari sebelum ujian lebih ringan (review).
-- Hasil: skor rendah atau wrong_questions berarti kuis remedial dengan topik yang sama segera. Skor tinggi berarti naikkan tingkat atau pindah topik.
-- Kuis terlewat (missed = true): jangan menumpuk beban. Masukkan topik yang terlewat sebagai review ringan.
-- admin_notes adalah prioritas tinggi.
+- PRIORITAS UJIAN: Jika masih ada ujian pada atau setelah tanggal kuis, jadwal harus berfokus pada mapel yang memiliki ujian setelah tanggal kuis. Aturan ini berlaku meskipun ujian masih berminggu-minggu atau berbulan-bulan lagi.
+- Selama masih ada ujian mendatang, JANGAN menjadwalkan default_subject atau mapel yang tidak memiliki ujian mendatang. Jangan membuat default subject sebagai jalur belajar paralel.
+- Mulai persiapan ujian sejak dini. Prioritaskan ujian dengan tanggal paling dekat; jika beberapa ujian berdekatan, bagi jadwal di antara mapel-mapel ujian tersebut dan pertimbangkan nilai yang lemah.
+- Pada tanggal ujian, semua mapel yang diujikan pada tanggal tersebut DILARANG muncul dalam kuis. Kuis pada hari itu hanya boleh mempersiapkan ujian setelah tanggal tersebut, dengan 5-10 soal.
+- Jika tanggal kuis adalah hari ujian terakhir dan tidak ada ujian setelahnya, needs_quiz = false. Jangan membuat kuis untuk mapel yang sedang diujikan dan jangan mengaktifkan default_subject pada hari itu.
+- Setelah tidak ada ujian pada atau setelah tanggal kuis, default_subject boleh digunakan kembali hanya jika student.is_default_active true. Jika tidak aktif dan tidak ada catatan admin yang relevan, needs_quiz = false.
+- Hasil kuis: skor rendah atau wrong_questions berarti kuis remedial dengan topik yang sama segera. Skor tinggi berarti naikkan tingkat atau pindah topik, selama tidak bertentangan dengan prioritas ujian.
+- Kuis terlewat (missed = true): jangan menumpuk beban. Masukkan topik yang terlewat sebagai review ringan, selama tidak bertentangan dengan prioritas ujian.
+- admin_notes adalah prioritas tinggi hanya jika tidak bertentangan dengan aturan prioritas ujian.
 - Maksimal 2 mapel per hari. Beban belajar: hafalan 1 menit per soal, hitungan 2,5 menit per soal. Total beban harian maksimal 50 menit (sekitar 50 soal hafalan, atau 20 soal hitungan, atau campuran). Mapel hitungan: matematika, fisika, kimia, akuntansi. Semua mapel lain dianggap hafalan.
 - Jumlah soal per hari minimal 5. Hari dengan mapel hafalan berat boleh mendekati 50 soal; hari ujian atau remedial cukup 5 sampai 10 soal.
 - book_type: open_book untuk memahami materi baru, closed_book untuk evaluasi setelah review. Jangan closed_book dua hari berturut-turut untuk mapel yang sama.
@@ -97,6 +100,52 @@ def gather(state: PlanState) -> dict:
         for e in repo.student_exams(sid)
         if e.get("date", "") >= start.isoformat()
     ]
+    exams.sort(key=lambda e: (e["date"], e["subject"].casefold()))
+
+    exam_subjects_by_date = {}
+    for exam in exams:
+        exam_subjects_by_date.setdefault(exam["date"], []).append(
+            exam["subject"]
+        )
+
+    exam_subjects_by_date = {
+        exam_date: sorted(set(subjects), key=str.casefold)
+        for exam_date, subjects in exam_subjects_by_date.items()
+    }
+
+    ordered_exam_dates = sorted(exam_subjects_by_date)
+
+    next_exam_by_date = {}
+    for quiz_date in horizon:
+        next_date = next(
+            (d for d in ordered_exam_dates if d > quiz_date),
+            None,
+        )
+        next_exam_by_date[quiz_date] = (
+            {
+                "date": next_date,
+                "subjects": exam_subjects_by_date[next_date],
+            }
+            if next_date
+            else None
+        )
+
+    exam_focus_by_date = {}
+    for quiz_date in horizon:
+        same_day_subjects = exam_subjects_by_date.get(quiz_date, [])
+        future_exams = [e for e in exams if e["date"] > quiz_date]
+        remaining_exams = [e for e in exams if e["date"] >= quiz_date]
+        eligible_subjects = sorted(
+            {e["subject"] for e in future_exams},
+            key=str.casefold,
+        )
+        exam_focus_by_date[quiz_date] = {
+            "has_exam_on_or_after_date": bool(remaining_exams),
+            "same_day_exam_subjects": same_day_subjects,
+            "eligible_subjects": eligible_subjects,
+            "default_subject_allowed": not remaining_exams,
+            "next_exam": next_exam_by_date[quiz_date],
+        }
 
     context = {
         "today": today_str,
@@ -110,6 +159,9 @@ def gather(state: PlanState) -> dict:
         "admin_notes": [n["text"] for n in repo.unprocessed_notes(sid)],
         "previous_summary": plan.get("summary", ""),
         "locked_dates": sorted(locked),
+        "exam_subjects_by_date": exam_subjects_by_date,
+        "next_exam_by_date": next_exam_by_date,
+        "exam_focus_by_date": exam_focus_by_date,
     }
     return {"context": context, "horizon": horizon, "locked": locked, "attempts": 0, "violations": []}
 
@@ -132,12 +184,168 @@ def draft(state: PlanState) -> dict:
         return {"proposal": proposal, "summary": plan.summary, "attempts": attempts, "error": ""}
     except Exception as e:
         return {"proposal": [], "summary": "", "attempts": attempts, "error": str(e)}
+    
+
+def _normalize_subject(subject: str) -> str:
+    return " ".join(str(subject).casefold().split())
+
+
+def _exam_day_violations(
+    proposal: list,
+    exams: list,
+    locked: dict,
+) -> list[str]:
+    exam_subjects_by_date: dict[str, dict[str, str]] = {}
+
+    for exam in exams:
+        exam_date = exam["date"]
+        subject = str(exam["subject"]).strip()
+
+        exam_subjects_by_date.setdefault(exam_date, {})[
+            _normalize_subject(subject)
+        ] = subject
+
+    violations = []
+
+    for entry in proposal:
+        exam_date = entry.get("date")
+
+        # Existing locked days must remain unchanged.
+        if exam_date in locked:
+            continue
+
+        if not entry.get("needs_quiz"):
+            continue
+
+        exam_subjects = exam_subjects_by_date.get(exam_date, {})
+        if not exam_subjects:
+            continue
+
+        conflicts = {
+            exam_subjects[_normalize_subject(subject)]
+            for subject in (entry.get("subjects") or [])
+            if _normalize_subject(subject) in exam_subjects
+        }
+
+        if conflicts:
+            violations.append(
+                f"{exam_date}: Kuis tidak boleh mencakup mapel "
+                f"{', '.join(sorted(conflicts))} karena ujian berlangsung "
+                "pada tanggal tersebut. Persiapan mapel ujian harus selesai "
+                "paling lambat H-1. Gunakan review untuk ujian berikutnya."
+            )
+
+    return violations
+
+
+def _exam_focus_violations(
+    proposal: list,
+    exams: list,
+    locked: dict,
+    default_subject: str,
+) -> list[str]:
+    """Enforce exam-only scheduling while any exam remains on/after a quiz date."""
+    violations = []
+
+    for entry in proposal:
+        quiz_date = entry.get("date")
+        if quiz_date in locked:
+            continue
+
+        remaining_exams = [
+            exam for exam in exams
+            if exam["date"] >= quiz_date
+        ]
+        if not remaining_exams:
+            # All exams have passed; default-subject scheduling is permitted
+            # by the prompt only when the student's preference is enabled.
+            continue
+
+        future_exams = [
+            exam for exam in exams
+            if exam["date"] > quiz_date
+        ]
+
+        if not future_exams:
+            if entry.get("needs_quiz"):
+                violations.append(
+                    f"{quiz_date}: Ini adalah hari ujian terakhir dan tidak "
+                    "ada ujian setelahnya. Tetapkan needs_quiz=false."
+                )
+            continue
+
+        if not entry.get("needs_quiz"):
+            violations.append(
+                f"{quiz_date}: Masih ada ujian mendatang. Tetapkan "
+                "needs_quiz=true dan jadwalkan kuis untuk persiapan ujian."
+            )
+            continue
+
+        eligible_subjects = {
+            _normalize_subject(exam["subject"])
+            for exam in future_exams
+        }
+        same_day_subjects = {
+            _normalize_subject(exam["subject"])
+            for exam in exams
+            if exam["date"] == quiz_date
+        }
+
+        invalid_subjects = sorted({
+            str(subject)
+            for subject in (entry.get("subjects") or [])
+            if (
+                _normalize_subject(subject) not in eligible_subjects
+                or _normalize_subject(subject) in same_day_subjects
+            )
+        })
+
+        if invalid_subjects:
+            allowed = sorted(
+                {exam["subject"] for exam in future_exams},
+                key=str.casefold,
+            )
+            violations.append(
+                f"{quiz_date}: Selama masih ada ujian mendatang, kuis hanya "
+                "boleh berisi mapel dengan ujian setelah tanggal ini. "
+                "Mapel ujian pada hari ini juga dilarang. Mapel tidak valid: "
+                f"{', '.join(invalid_subjects)}. Mapel ujian mendatang yang "
+                f"diperbolehkan: {', '.join(allowed)}. Jangan gunakan "
+                f"default_subject ({default_subject or 'tidak diatur'})."
+            )
+
+    return violations
 
 
 def guardrail(state: PlanState) -> dict:
     if state.get("error"):
         return {"violations": [f"Format JSON gagal: {state['error']}"]}
-    return {"violations": check_plan(state["proposal"], state["horizon"], state["locked"])}
+
+    violations = check_plan(
+        state["proposal"],
+        state["horizon"],
+        state["locked"],
+    )
+
+    exams = state["context"].get("exams", [])
+    violations.extend(
+        _exam_day_violations(
+            state["proposal"],
+            exams,
+            state["locked"],
+        )
+    )
+    student = state["context"].get("student", {})
+    violations.extend(
+        _exam_focus_violations(
+            state["proposal"],
+            exams,
+            state["locked"],
+            student.get("default_subject", ""),
+        )
+    )
+
+    return {"violations": violations}
 
 
 def route_after_guardrail(state: PlanState):

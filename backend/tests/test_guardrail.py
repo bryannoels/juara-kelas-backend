@@ -1,4 +1,5 @@
 from agents.guardrail import check_plan
+from agents.planner import _exam_day_violations
 
 H = ["2026-11-01", "2026-11-02"]
 
@@ -33,7 +34,38 @@ def test_more_than_two_subjects_rejected():
 def test_missing_date_rejected():
     assert any("hilang" in e for e in check_plan([_day(H[0])], H, {}))
     
+    
 def test_workload_over_budget_rejected():
     day = _day(H[0], subjects=["Matematika"], num_questions=50)
     errors = check_plan([day, _day(H[1])], H, {})
     assert any("beban" in e for e in errors)
+    
+
+def test_exam_day_quiz_excludes_exam_subject():
+    exams = [
+        {"date": "2026-12-02", "subject": "Matematika"},
+        {"date": "2026-12-04", "subject": "Fisika"},
+    ]
+
+    proposal = [
+        {
+            "date": "2026-12-01",
+            "needs_quiz": True,
+            "subjects": ["Matematika"],
+        },
+        {
+            "date": "2026-12-02",
+            "needs_quiz": True,
+            "subjects": ["Matematika"],
+        },
+        {
+            "date": "2026-12-02",
+            "needs_quiz": True,
+            "subjects": ["Fisika"],
+        },
+    ]
+
+    violations = _exam_day_violations(proposal, exams, {})
+
+    assert len(violations) == 1
+    assert "Matematika" in violations[0]
