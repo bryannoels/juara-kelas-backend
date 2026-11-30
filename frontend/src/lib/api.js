@@ -1,6 +1,9 @@
 const BASE = import.meta.env.VITE_API_URL ?? "/api";
 const TOKEN_KEY = "admin_token";
 const STUDENT_TOKEN_KEY = "student_token";
+const DEMO_MODE_KEY = "jk_demo_mode";
+
+export const isDemoMode = () => localStorage.getItem(DEMO_MODE_KEY) === "true";
 
 export const adminToken = {
   get: () => localStorage.getItem(TOKEN_KEY),
@@ -101,12 +104,26 @@ export const api = {
       method: "POST",
       admin: true,
     }),
+  demoLogin: async () => {
+    localStorage.removeItem(STUDENT_TOKEN_KEY);
+    localStorage.removeItem(DEMO_MODE_KEY);
+
+    const res = await request("/auth/demo", {
+      method: "POST",
+    });
+
+    localStorage.setItem(STUDENT_TOKEN_KEY, res.token);
+    localStorage.setItem(DEMO_MODE_KEY, "true");
+    return res;
+  },
   exchange: async (token) => {
     const res = await request("/auth/exchange", {
       method: "POST",
       body: { token },
     });
+
     localStorage.setItem(STUDENT_TOKEN_KEY, res.token);
+    localStorage.removeItem(DEMO_MODE_KEY);
     return res;
   },
   uploadMaterial: (studentId, subject, file) => {
@@ -141,4 +158,9 @@ export const api = {
     request(`/admin/students/${id}/history`, { admin: true }),
   adminHistoryDetail: (id, date) =>
     request(`/admin/students/${id}/history/${date}`, { admin: true }),
+  explainMistake: (quiz_date, question_index) =>
+    request("/me/ai/explain", {
+      method: "POST",
+      body: { quiz_date, question_index },
+    }),
 };

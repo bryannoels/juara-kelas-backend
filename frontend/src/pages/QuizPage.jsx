@@ -3,12 +3,13 @@ import Latex from "../components/Latex";
 import { useNavigate } from "react-router-dom";
 import "katex/dist/katex.min.css";
 import { Card, PuffyButton, StudentShell } from "../components/student/ui";
-import { api } from "../lib/api";
+import { api, isDemoMode } from "../lib/api";
 
 const fmt = (sec) =>
   `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 
 export default function QuizPage() {
+  const demo = isDemoMode();
   const navigate = useNavigate();
   const [quiz, setQuiz] = useState(null);
   const [error, setError] = useState("");
@@ -63,17 +64,20 @@ export default function QuizPage() {
           <p className="font-bold">{error}</p>
           <div className="mt-4">
             <PuffyButton variant="ghost" onClick={() => navigate("/")}>
-              Kembali ke beranda
+              {demo ? "Back to home" : "Kembali ke beranda"}
             </PuffyButton>
           </div>
         </Card>
       </StudentShell>
     );
+
   if (!quiz)
     return (
       <StudentShell>
         <Card tone="lavender">
-          <p className="font-bold">Menyiapkan soal...</p>
+          <p className="font-bold">
+            {demo ? "Preparing your quiz..." : "Menyiapkan soal..."}
+          </p>
         </Card>
       </StudentShell>
     );
@@ -99,7 +103,7 @@ export default function QuizPage() {
       <div
         className="mb-4 flex gap-1.5"
         role="group"
-        aria-label="Navigasi soal"
+        aria-label={demo ? "Question navigation" : "Navigasi soal"}
       >
         {quiz.questions.map((_, i) => (
           <button
@@ -107,25 +111,24 @@ export default function QuizPage() {
             type="button"
             onClick={() => setIndex(i)}
             aria-current={i === index}
-            className={`h-2.5 flex-1 rounded-full transition ${
-              i === index
-                ? "bg-[#FF8FB8]"
-                : answers[i] != null
-                  ? "bg-[#7EE0B0]"
-                  : "bg-[#E9E2F2] dark:bg-[#3A3150]"
-            }`}
+            className={`h-2.5 flex-1 rounded-full transition ${i === index ? "bg-[#FF8FB8]" : answers[i] != null ? "bg-[#7EE0B0]" : "bg-[#E9E2F2] dark:bg-[#3A3150]"}`}
           />
         ))}
       </div>
 
       <Card>
         <p className="text-sm font-bold opacity-60">
-          Soal {index + 1} dari {total}
+          {demo ? "Question" : "Soal"} {index + 1} {demo ? "of" : "dari"}{" "}
+          {total}
         </p>
         <p className="mt-1 text-sm font-semibold opacity-70">
           {quiz.book_type === "closed_book"
-            ? "Tanpa catatan. Jawab dengan kemampuanmu sendiri."
-            : "Boleh buka catatan. Fokus memahami materinya."}
+            ? demo
+              ? "No notes. Do your best using what you know."
+              : "Tanpa catatan. Jawab dengan kemampuanmu sendiri."
+            : demo
+              ? "You may use your notes. Focus on understanding the material."
+              : "Boleh buka catatan. Fokus memahami materinya."}
         </p>
         <div className="mt-2 text-xl font-bold leading-snug">
           <Latex>{q.question}</Latex>
@@ -142,11 +145,7 @@ export default function QuizPage() {
                   setAnswers((prev) => ({ ...prev, [index]: opt }))
                 }
                 aria-pressed={selected}
-                className={`flex items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left font-semibold transition ${
-                  selected
-                    ? "border-[#FF8FB8] bg-[#FFE0EA] dark:bg-[#3A1F2A]"
-                    : "border-[#EFE8F7] bg-white hover:border-[#FF8FB8] dark:border-[#3A3150] dark:bg-[#1B1728]"
-                }`}
+                className={`flex items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left font-semibold transition ${selected ? "border-[#FF8FB8] bg-[#FFE0EA] dark:bg-[#3A1F2A]" : "border-[#EFE8F7] bg-white hover:border-[#FF8FB8] dark:border-[#3A3150] dark:bg-[#1B1728]"}`}
               >
                 <span
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-sm font-black ${selected ? "bg-[#FF8FB8]" : "bg-[#F3EEFA] dark:bg-[#2A2445]"}`}
@@ -169,11 +168,11 @@ export default function QuizPage() {
           disabled={index === 0}
           onClick={() => setIndex(index - 1)}
         >
-          Kembali
+          {demo ? "Previous" : "Kembali"}
         </PuffyButton>
         {index < total - 1 ? (
           <PuffyButton className="flex-1" onClick={() => setIndex(index + 1)}>
-            Lanjut
+            {demo ? "Next" : "Lanjut"}
           </PuffyButton>
         ) : (
           <PuffyButton
@@ -183,8 +182,12 @@ export default function QuizPage() {
             onClick={submit}
           >
             {submitting
-              ? "Mengumpulkan..."
-              : `Kumpulkan (${answeredCount}/${total})`}
+              ? demo
+                ? "Submitting..."
+                : "Mengumpulkan..."
+              : demo
+                ? `Submit (${answeredCount}/${total})`
+                : `Kumpulkan (${answeredCount}/${total})`}
           </PuffyButton>
         )}
       </div>

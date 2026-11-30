@@ -44,6 +44,7 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 ADMIN_TOKEN_SECRET = os.getenv("ADMIN_TOKEN_SECRET", "")
 ADMIN_TOKEN_TTL = 12 * 3600
 CRON_SECRET = os.getenv("CRON_SECRET", "")
+DEMO_STUDENT_ID = os.getenv("DEMO_STUDENT_ID", "")
 
 # Quiz rules (all Asia/Jakarta)
 QUIZ_OPEN_HOUR = 12        # magic links go out at 12:00, quiz opens then

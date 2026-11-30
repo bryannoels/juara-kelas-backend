@@ -101,3 +101,38 @@ def generate_structured(
         raise last_error
 
     raise RuntimeError("No Gemini models configured.")
+
+def generate_text(prompt: str, system: str, *, temperature=0.4, max_tokens=1000):
+    last_error = None
+
+    for model in MODELS:
+        for attempt in range(MAX_ATTEMPTS):
+            try:
+                response = _client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system,
+                        temperature=temperature,
+                        max_output_tokens=max_tokens,
+                    ),
+                )
+
+                if not response.text:
+                    raise ValueError("Gemini returned an empty explanation.")
+
+                return response.text.strip()
+
+            except genai_errors.APIError as e:
+                last_error = e
+                if getattr(e, "code", None) not in RETRYABLE:
+                    raise
+
+                if attempt < MAX_ATTEMPTS - 1:
+                    delay = min(MAX_DELAY, BASE_DELAY * (2 ** attempt))
+                    time.sleep(delay + random.uniform(0, 1))
+
+    if last_error:
+        raise last_error
+
+    raise RuntimeError("No Gemini models configured.")

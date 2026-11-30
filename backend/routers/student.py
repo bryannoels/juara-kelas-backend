@@ -4,16 +4,20 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from agents.planner import run_planner_safe
-from config import TIME_LIMIT, SUBMIT_VIA_QUEUE, active_quiz_date, now_wib, quiz_close_at, quiz_open_at
+from config import DEMO_STUDENT_ID, TIME_LIMIT, SUBMIT_VIA_QUEUE, active_quiz_date, now_wib, quiz_close_at, quiz_open_at
 from db import db, sha
 from schemas import ExchangeIn, ExamIn, SubmitIn
 from security import create_student_session, require_student
 from services import quizlogic, repo
 from services.notifications import notify_submission
 from services.queue import publish_submitted
+from services.gemini import generate_text
 
 router = APIRouter()
 
+class ExplainMistakeIn(BaseModel):
+    quiz_date: str
+    question_index: int
 
 @router.post("/auth/exchange")
 def exchange(body: ExchangeIn, response: Response):
@@ -274,3 +278,71 @@ def update_my_exam_topics(exam_id: str, body: ExamTopicsIn, background: Backgrou
     repo.update_exam(exam_id, {"topics": topics})
     background.add_task(run_planner_safe, student_id, "exam_topics_updated")
     return {"status": "success", "topics": topics}
+
+@router.post("/auth/demo")
+def demo_login(response: Response):
+    if not DEMO_STUDENT_ID:
+        raise HTTPException(503, "Demo belum dikonfigurasi.")
+
+    student = repo.get_student(DEMO_STUDENT_ID)
+
+    if not student:
+        raise HTTPException(404, "Akun demo tidak ditemukan.")
+
+    session_token = create_student_session(response, student["id"])
+
+    return {
+        "status": "success",
+        "name": student.get("name", "Demo Student"),
+        "token": session_token,
+    }
+    
+@router.post("/me/ai/explain")
+def explain_mistake(
+    body: ExplainMistakeIn,
+    student_id: str = Depends(require_student),
+):
+    from datetime import date
+
+    try:
+        date.fromisoformat(body.quiz_date)
+    except ValueError:
+        raise HTTPException(400, "Tanggal kuis tidak valid.")
+
+    if body.question_index < 0:
+        raise HTTPException(400, "Nomor soal tidak valid.")
+
+    quiz = repo.get_quiz(student_id, body.quiz_date)
+
+    if not quiz or not quiz.get("is_completed"):
+        raise HTTPException(404, "Riwayat kuis tidak ditemukan.")
+
+    results = quizlogic.review_payload(quiz).get("results", [])
+
+    if body.question_index >= len(results):
+        raise HTTPException(404, "Soal tidak ditemukan.")
+
+    result = results[body.question_index]
+
+    if result.get("is_correct"):
+        raise HTTPException(400, "Penjelasan hanya tersedia untuk jawaban salah.")
+
+    prompt = f"""
+Soal: {result['question']}
+Pilihan: {" | ".join(result.get("options", []))}
+Jawaban siswa: {result.get("your_answer") or "(tidak dijawab)"}
+Jawaban benar: {result['correct_answer']}
+
+Jelaskan kesalahan siswa, langkah penyelesaian yang benar,
+dan tips singkat agar tidak mengulangi kesalahan.
+"""
+
+    try:
+        explanation = generate_text(
+            prompt,
+            "Kamu tutor akademik yang ramah. Jawab dalam Bahasa Indonesia "
+            "dengan penjelasan singkat dan bertahap.",
+        )
+        return {"text": explanation, "path": "Cloud"}
+    except Exception:
+        raise HTTPException(502, "AI sedang tidak tersedia.")

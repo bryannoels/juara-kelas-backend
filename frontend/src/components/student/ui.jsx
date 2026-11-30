@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { isDemoMode } from "../../lib/api";
 
 export const TONE = {
   mint: "bg-[#D9F7E8] dark:bg-[#1C3A2E]",
@@ -26,7 +27,13 @@ export function StudentShell({ children }) {
             onClick={() => setDark((d) => !d)}
             className="rounded-full bg-white px-4 py-2 text-sm font-bold shadow-sm dark:bg-[#26213A]"
           >
-            {dark ? "☀️ Terang" : "🌙 Gelap"}
+            {dark
+              ? isDemoMode()
+                ? "☀️ Light mode"
+                : "☀️ Terang"
+              : isDemoMode()
+                ? "🌙 Dark mode"
+                : "🌙 Gelap"}
           </button>
         </div>
         {children}
@@ -67,7 +74,9 @@ export function Flame({ count }) {
       </span>
       <div>
         <p className="text-3xl font-black leading-none">{count}</p>
-        <p className="text-sm font-semibold opacity-70">hari streak</p>
+        <p className="text-sm font-semibold opacity-70">
+          {isDemoMode() ? "day streak" : "hari streak"}
+        </p>
       </div>
     </div>
   );
@@ -108,7 +117,13 @@ export function BookBadge({ type }) {
     <span
       className={`rounded-full px-3 py-1 text-xs font-black ${closed ? "bg-[#FFE0EA] text-[#B4324F] dark:bg-[#3A1F2A]" : "bg-[#D9F7E8] text-[#1E6B4A] dark:bg-[#1C3A2E]"}`}
     >
-      {closed ? "📕 Buku tertutup" : "📖 Buku terbuka"}
+      {closed
+        ? isDemoMode()
+          ? "📕 Closed book"
+          : "📕 Buku tertutup"
+        : isDemoMode()
+          ? "📖 Open book"
+          : "📖 Buku terbuka"}
     </span>
   );
 }

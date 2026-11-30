@@ -7,11 +7,13 @@ import QuizPage from "./pages/QuizPage";
 import ResultPage from "./pages/ResultPage";
 import StartPage from "./pages/StartPage";
 import HistoryPage from "./pages/HistoryPage";
+import DemoPage from "./pages/DemoPage";
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/demo" element={<DemoPage />} />
         <Route path="/start" element={<StartPage />} />
         <Route path="/" element={<HomePage />} />
         <Route path="/kuis" element={<QuizPage />} />

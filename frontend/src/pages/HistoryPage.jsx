@@ -5,6 +5,67 @@ import "katex/dist/katex.min.css";
 import { Card, PuffyButton, StudentShell } from "../components/student/ui";
 import { api } from "../lib/api";
 import { formatLong } from "../lib/dates";
+import ReactMarkdown from "react-markdown";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+
+function ExplainPanel({ r, date, questionIndex }) {
+  const [ai, setAi] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const askAI = async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const result = await api.explainMistake(date, questionIndex);
+      setAi({ text: result.text, path: result.path });
+    } catch (e) {
+      setError(e.message || "Gagal memuat penjelasan AI.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      <PuffyButton
+        variant="mint"
+        onClick={askAI}
+        disabled={loading}
+        className="py-3 text-sm"
+      >
+        {loading
+          ? "Sedang menjelaskan..."
+          : "✨ Jelaskan kesalahan ini dengan AI"}
+      </PuffyButton>
+
+      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+
+      {ai && (
+        <div className="mt-3 rounded-2xl bg-white/70 p-4 text-sm leading-relaxed dark:bg-black/20">
+          <p className="mb-2 text-xs font-bold">
+            {ai.path === "Lokal" ? "📱 Lokal" : "☁️ Cloud"}
+          </p>
+          <div
+            className="prose prose-sm max-w-none text-[#405448] leading-7
+                        prose-headings:font-bold prose-headings:text-[#315E47]
+                        prose-strong:text-[#315E47]
+                        prose-li:my-1"
+          >
+            <ReactMarkdown
+              remarkPlugins={[remarkMath]}
+              rehypePlugins={[rehypeKatex]}
+            >
+              {ai.text.replace(/\\([*_])/g, "$1")}
+            </ReactMarkdown>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Detail({ date, onBack }) {
   const [data, setData] = useState(null);
@@ -73,6 +134,9 @@ function Detail({ date, onBack }) {
           <div className="mt-3 rounded-2xl bg-white/70 p-4 text-sm font-medium leading-relaxed dark:bg-black/20">
             <Latex>{r.explanation}</Latex>
           </div>
+          {!r.is_correct && (
+            <ExplainPanel r={r} date={date} questionIndex={i} />
+          )}
         </Card>
       ))}
     </>

@@ -8,11 +8,11 @@ import {
   StudentShell,
 } from "../components/student/ui";
 import CalendarView from "../components/student/CalendarView";
-import { ApiError, api } from "../lib/api";
+import { ApiError, api, isDemoMode } from "../lib/api";
 import { formatLong } from "../lib/dates";
 
-const TIME = (iso) =>
-  new Date(iso).toLocaleTimeString("id-ID", {
+const TIME = (iso, demo) =>
+  new Date(iso).toLocaleTimeString(demo ? "en-SG" : "id-ID", {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -21,6 +21,7 @@ const INPUT =
   "rounded-2xl border-2 border-[#EADDF5] bg-white px-4 py-3 font-semibold dark:border-[#3A3150] dark:bg-[#1B1728]";
 
 function ExamTopicsEditor({ exam, onSaved }) {
+  const demo = isDemoMode();
   const [editing, setEditing] = useState(false);
   const [topics, setTopics] = useState((exam.topics ?? []).join(", "));
   const [busy, setBusy] = useState(false);
@@ -51,7 +52,7 @@ function ExamTopicsEditor({ exam, onSaved }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="font-bold">
-            {exam.subject} · {formatLong(exam.date)}
+            {exam.subject} · {formatLong(exam.date, demo ? "en-SG" : "id-ID")}
           </p>
           {exam.topics?.length > 0 && (
             <p className="text-sm font-semibold opacity-70">
@@ -64,7 +65,7 @@ function ExamTopicsEditor({ exam, onSaved }) {
           onClick={() => setEditing(true)}
           className="shrink-0 rounded-full bg-white px-3 py-1 text-sm font-black dark:bg-[#26213A]"
         >
-          Edit topik
+          {demo ? "Edit topics" : "Edit topik"}
         </button>
       </div>
     );
@@ -73,12 +74,14 @@ function ExamTopicsEditor({ exam, onSaved }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="font-bold">
-        {exam.subject} · {formatLong(exam.date)}
+        {exam.subject} · {formatLong(exam.date, demo ? "en-SG" : "id-ID")}
       </p>
       <input
         value={topics}
         onChange={(e) => setTopics(e.target.value)}
-        placeholder="Topik (pisahkan dengan koma)"
+        placeholder={
+          demo ? "Topics (comma-separated)" : "Topik (pisahkan dengan koma)"
+        }
         className={INPUT}
       />
       <div className="flex gap-2">
@@ -88,14 +91,14 @@ function ExamTopicsEditor({ exam, onSaved }) {
           disabled={busy}
           className="py-2 text-sm"
         >
-          {busy ? "Menyimpan…" : "Simpan"}
+          {busy ? (demo ? "Saving…" : "Menyimpan…") : demo ? "Save" : "Simpan"}
         </PuffyButton>
         <PuffyButton
           variant="ghost"
           onClick={() => setEditing(false)}
           className="py-2 text-sm"
         >
-          Batal
+          {demo ? "Cancel" : "Batal"}
         </PuffyButton>
       </div>
       {msg && <p className="text-sm font-semibold">{msg}</p>}
@@ -110,6 +113,7 @@ export default function HomePage() {
   const [error, setError] = useState("");
   const [exam, setExam] = useState({ subject: "", date: "", topics: "" });
   const [examMsg, setExamMsg] = useState("");
+  const demo = isDemoMode();
 
   const todayKey = new Date().toLocaleDateString("sv-SE", {
     timeZone: "Asia/Jakarta",
@@ -122,7 +126,9 @@ export default function HomePage() {
       .catch((e) =>
         setError(
           e instanceof ApiError && e.status === 401
-            ? "Sesi berakhir. Buka lagi link di emailmu ya."
+            ? demo
+              ? "Your session has expired. Please open the demo again."
+              : "Sesi berakhir. Buka lagi link di emailmu ya."
             : e.message,
         ),
       );
@@ -130,7 +136,7 @@ export default function HomePage() {
       .calendar()
       .then(setCalendar)
       .catch(() => setCalendar(null));
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
     load();
@@ -163,63 +169,78 @@ export default function HomePage() {
         </Card>
       </StudentShell>
     );
+
   if (!data)
     return (
       <StudentShell>
         <Card tone="lavender">
-          <p className="font-bold">Memuat beranda...</p>
+          <p className="font-bold">
+            {demo ? "Loading your dashboard..." : "Memuat beranda..."}
+          </p>
         </Card>
       </StudentShell>
     );
 
   const t = data.tonight;
-  const subjects = t.subjects.join(" + ") || "Kuis";
-  const quizLine = `${subjects} · ${t.num_questions ?? "?"} soal · 60 menit`;
+  const subjects = t.subjects.join(" + ") || (demo ? "Quiz" : "Kuis");
+  const quizLine = `${subjects} · ${t.num_questions ?? "?"} ${demo ? "questions" : "soal"} · ${demo ? "60 minutes" : "60 menit"}`;
 
   const tonightCard = {
     buka: {
       tone: "mint",
-      title: "Kuis malam ini siap! 🌸",
+      title: demo ? "Tonight's quiz is ready! 🌸" : "Kuis malam ini siap! 🌸",
       body: quizLine,
       action: () => navigate("/kuis"),
-      label: "Mulai Kuis",
+      label: demo ? "Start quiz" : "Mulai Kuis",
     },
     dimulai: {
       tone: "butter",
-      title: "Kuisnya lagi jalan",
-      body: "Lanjutin sebelum waktunya habis.",
+      title: demo ? "Your quiz is in progress" : "Kuisnya lagi jalan",
+      body: demo
+        ? "Continue before time runs out."
+        : "Lanjutin sebelum waktunya habis.",
       action: () => navigate("/kuis"),
-      label: "Lanjutkan",
+      label: demo ? "Continue" : "Lanjutkan",
     },
     selesai: {
       tone: "mint",
-      title: "Streak aman, gas! 🔥",
-      body: "Kuis hari ini beres. Cek pembahasannya biar makin paham.",
+      title: demo ? "Streak secured! 🔥" : "Streak aman, gas! 🔥",
+      body: demo
+        ? "Today's quiz is complete. Review your answers to learn more."
+        : "Kuis hari ini beres. Cek pembahasannya biar makin paham.",
       action: () => navigate("/kuis/hasil"),
-      label: "Lihat Pembahasan",
+      label: demo ? "Review answers" : "Lihat Pembahasan",
     },
     belum_siap: {
       tone: "lavender",
-      title: "Kuis belum siap",
-      body: `Dibuka jam ${TIME(t.open_at)} WIB. Sabar ya.`,
+      title: demo ? "Quiz isn't ready yet" : "Kuis belum siap",
+      body: demo
+        ? `Opens at ${TIME(t.open_at, demo)} WIB. Hang tight!`
+        : `Dibuka jam ${TIME(t.open_at, demo)} WIB. Sabar ya.`,
     },
     lewat: {
       tone: "rose",
-      title: "Kuis sudah lewat",
-      body: "Streak direset, tapi besok bisa mulai lagi. AI sedang menyusun rencana baru.",
+      title: demo ? "Today's quiz has closed" : "Kuis sudah lewat",
+      body: demo
+        ? "You can start fresh tomorrow. AI is preparing your next study plan."
+        : "Streak direset, tapi besok bisa mulai lagi. AI sedang menyusun rencana baru.",
     },
     rest: {
       tone: "lavender",
-      title: "Hari ini libur 🌙",
-      body: "Istirahat dulu ya. Nanti kita lanjut lagi.",
+      title: demo ? "Rest day 🌙" : "Hari ini libur 🌙",
+      body: demo
+        ? "Take a break. We'll continue tomorrow!"
+        : "Istirahat dulu ya. Nanti kita lanjut lagi.",
     },
   }[t.state];
 
   return (
     <StudentShell>
       <header className="mb-5">
-        <p className="font-semibold opacity-70">Halo, {data.name} 👋</p>
-        <h1 className="text-3xl font-black">Beranda</h1>
+        <p className="font-semibold opacity-70">
+          {demo ? "Hello" : "Halo"}, {data.name} 👋
+        </p>
+        <h1 className="text-3xl font-black">{demo ? "Home" : "Beranda"}</h1>
       </header>
 
       <Card className="mb-4">
@@ -227,7 +248,9 @@ export default function HomePage() {
       </Card>
 
       <Card tone={tonightCard.tone} className="mb-4">
-        <p className="text-sm font-bold opacity-70">Kuis malam ini</p>
+        <p className="text-sm font-bold opacity-70">
+          {demo ? "Tonight's quiz" : "Kuis malam ini"}
+        </p>
         <h2 className="mt-1 text-2xl font-black">{tonightCard.title}</h2>
         <BookBadge type={t.book_type} />
         <p className="mt-2 font-semibold opacity-80">{tonightCard.body}</p>
@@ -243,17 +266,24 @@ export default function HomePage() {
       {data.tomorrow && (
         <Card className="mb-4">
           <p className="text-sm font-bold opacity-70">
-            Besok · {formatLong(data.tomorrow.date)}
+            {demo ? "Tomorrow" : "Besok"} ·{" "}
+            {formatLong(data.tomorrow.date, demo ? "en-SG" : "id-ID")}
           </p>
           <p className="mt-1 text-lg font-black">
             {data.tomorrow.needs_quiz
               ? data.tomorrow.subjects.join(" + ")
-              : "Libur"}
+              : demo
+                ? "Rest day"
+                : "Libur"}
           </p>
           <p className="mt-1 text-sm font-semibold opacity-80">
             {data.tomorrow.locked
-              ? "Besok materinya ini ya, jangan kaget!"
-              : "Rencana besok masih bisa berubah sampai kamu selesai kuis malam ini."}
+              ? demo
+                ? "Here's what you'll study tomorrow!"
+                : "Besok materinya ini ya, jangan kaget!"
+              : demo
+                ? "Tomorrow's plan may change until you finish tonight's quiz."
+                : "Rencana besok masih bisa berubah sampai kamu selesai kuis malam ini."}
           </p>
         </Card>
       )}
@@ -270,15 +300,19 @@ export default function HomePage() {
 
       <div className="mb-4">
         <PuffyButton variant="ghost" onClick={() => navigate("/riwayat")}>
-          Riwayat & Pembahasan
+          {demo ? "Quiz history & reviews" : "Riwayat & Pembahasan"}
         </PuffyButton>
       </div>
 
       <Card className="mb-4">
-        <h2 className="text-xl font-black">Ujian kamu</h2>
+        <h2 className="text-xl font-black">
+          {demo ? "Your exams" : "Ujian kamu"}
+        </h2>
         {data.exams.length === 0 ? (
           <p className="mt-2 font-semibold opacity-70">
-            Belum ada ujian. Tambah biar AI bantu persiapannya.
+            {demo
+              ? "No exams yet. Add one so AI can help you prepare."
+              : "Belum ada ujian. Tambah biar AI bantu persiapannya."}
           </p>
         ) : (
           <ul className="mt-3 flex flex-col gap-3">
@@ -296,7 +330,9 @@ export default function HomePage() {
         <form onSubmit={addExam} className="mt-4 flex flex-col gap-3">
           <input
             required
-            placeholder="Mapel, misal Biologi"
+            placeholder={
+              demo ? "Subject, e.g. Biology" : "Mapel, misal Biologi"
+            }
             value={exam.subject}
             onChange={(e) => setExam({ ...exam, subject: e.target.value })}
             className={INPUT}
@@ -309,13 +345,15 @@ export default function HomePage() {
             className={INPUT}
           />
           <input
-            placeholder="Topik (pisahkan dengan koma)"
+            placeholder={
+              demo ? "Topics (comma-separated)" : "Topik (pisahkan dengan koma)"
+            }
             value={exam.topics}
             onChange={(e) => setExam({ ...exam, topics: e.target.value })}
             className={INPUT}
           />
           <PuffyButton variant="ghost" type="submit">
-            Tambah Ujian
+            {demo ? "Add exam" : "Tambah Ujian"}
           </PuffyButton>
           {examMsg && <p className="text-sm font-semibold">{examMsg}</p>}
         </form>
