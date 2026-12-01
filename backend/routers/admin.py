@@ -42,6 +42,7 @@ def list_students():
             "email": s.get("email", ""),
             "default_subject": s.get("default_subject", ""),
             "is_default_active": bool(s.get("is_default_active", False)),
+            "is_active": bool(s.get("is_active", True)),
         }
         for s in repo.list_students()
     ]
@@ -62,6 +63,19 @@ def update_settings(student_id: str, body: StudentSettingsIn):
     if fields:
         repo.update_student(student_id, fields)
     return {"status": "success"}
+
+
+@admin.put("/students/{student_id}/active")
+def update_student_active(student_id: str, body: dict):
+    if not repo.get_student(student_id):
+        raise HTTPException(404, "Siswa tidak ditemukan.")
+
+    is_active = body.get("is_active")
+    if type(is_active) is not bool:
+        raise HTTPException(422, "is_active harus berupa boolean.")
+
+    repo.update_student(student_id, {"is_active": is_active})
+    return {"status": "success", "is_active": is_active}
 
 
 @admin.get("/students/{student_id}/dashboard")
@@ -107,6 +121,7 @@ def dashboard(student_id: str):
             "default_subject": student.get("default_subject", ""),
             "is_default_active": bool(student.get("is_default_active", False)),
             "subjects": subjects,
+            "is_active": bool(student.get("is_active", True)),
         },
         "streak": quizlogic.streak_for(student_id, now),
         "tonight": {

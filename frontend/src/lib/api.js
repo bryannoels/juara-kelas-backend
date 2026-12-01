@@ -64,6 +64,12 @@ export const api = {
   adminLogin: (password) =>
     request("/admin/login", { method: "POST", body: { password } }),
   students: () => request("/admin/students", { admin: true }),
+  setStudentActive: (id, isActive) =>
+    request(`/admin/students/${id}/active`, {
+      method: "PUT",
+      body: { is_active: isActive },
+      admin: true,
+    }),
   createStudent: (body) =>
     request("/admin/students", { method: "POST", body, admin: true }),
   dashboard: (id) =>

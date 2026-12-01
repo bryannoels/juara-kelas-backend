@@ -7,6 +7,7 @@ from db import db
 from security import verify_pubsub_push
 from services.notifications import notify_submission
 from services.queue import decode_envelope
+from services import repo
 
 router = APIRouter(prefix="/worker")
 
@@ -32,12 +33,25 @@ async def worker_generate(request: Request):
         return {"status": "duplicate"}
 
     sid, qdate = payload["student_id"], payload["quiz_date"]
+
     try:
+        student = repo.get_student(sid)
+
+        if not student:
+            return {"status": "student_not_found"}
+
+        if not student.get("is_active", True):
+            return {"status": "paused"}
+
         run_planner(sid, "daily")
         result = generate_quiz(sid, qdate)
+
     except Exception as e:
-        db.collection("processed_events").document(f"generate_{payload['message_id']}").delete()
+        db.collection("processed_events").document(
+            f"generate_{payload['message_id']}"
+        ).delete()
         raise HTTPException(500, f"generate gagal: {e}")
+
     return {"status": result}
 
 
