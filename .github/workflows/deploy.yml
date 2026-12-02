@@ -73,7 +73,6 @@ jobs:
             --source backend \
             --region ${{ vars.GCP_REGION }} \
             --project ${{ vars.GCP_PROJECT_ID }} \
-            --no-cpu-throttling \
             --timeout 1800 \
             --quiet
 
