@@ -16,7 +16,7 @@ Aturan keputusan:
 - PRIORITAS UJIAN: Jika masih ada ujian pada atau setelah tanggal kuis, jadwal harus berfokus pada mapel yang memiliki ujian setelah tanggal kuis. Aturan ini berlaku meskipun ujian masih berminggu-minggu atau berbulan-bulan lagi.
 - Selama masih ada ujian mendatang, JANGAN menjadwalkan default_subject atau mapel yang tidak memiliki ujian mendatang. Jangan membuat default subject sebagai jalur belajar paralel.
 - Mulai persiapan ujian sejak dini. Prioritaskan ujian dengan tanggal paling dekat; jika beberapa ujian berdekatan, bagi jadwal di antara mapel-mapel ujian tersebut dan pertimbangkan nilai yang lemah.
-- Pada tanggal ujian, semua mapel yang diujikan pada tanggal tersebut DILARANG muncul dalam kuis. Kuis pada hari itu hanya boleh mempersiapkan ujian setelah tanggal tersebut, dengan 5-10 soal.
+- Pada tanggal yang ada ujian (mapel apa pun), needs_quiz = false untuk seluruh hari itu. Tidak ada kuis pada hari ujian. Persiapan mapel ujian berakhir paling lambat H-1 (hari sebelum ujian).
 - Jika tanggal kuis adalah hari ujian terakhir dan tidak ada ujian setelahnya, needs_quiz = false. Jangan membuat kuis untuk mapel yang sedang diujikan dan jangan mengaktifkan default_subject pada hari itu.
 - Setelah tidak ada ujian pada atau setelah tanggal kuis, default_subject boleh digunakan kembali hanya jika student.is_default_active true. Jika tidak aktif dan tidak ada catatan admin yang relevan, needs_quiz = false.
 - Hasil kuis: skor rendah atau wrong_questions berarti kuis remedial dengan topik yang sama segera. Skor tinggi berarti naikkan tingkat atau pindah topik, selama tidak bertentangan dengan prioritas ujian.
@@ -28,6 +28,9 @@ Aturan keputusan:
 - Tanggal di locked_dates WAJIB disalin persis (needs_quiz, subjects, book_type, topics, num_questions).
 - summary dan rationale ditulis dalam Bahasa Indonesia, singkat dan konkret.
 - num_questions WAJIB antara 5 dan 50 untuk setiap hari dengan needs_quiz = true. Angka di bawah 5 dianggap salah.
+- ROTASI MAPEL: Gunakan suggested_subjects_by_date sebagai subjects untuk setiap hari (kecuali hari terkunci). Ini memastikan semua ujian mendatang mendapat giliran belajar, bukan hanya dua ujian terdekat.
+- Jika ada 2 mapel dalam satu hari, topics harus memuat topik dari KEDUA mapel. Ambil topik bergantian dari daftar topik tiap ujian, jangan mengulang topik yang sama berturut-turut.
+- Setiap mapel yang masih punya ujian mendatang harus muncul minimal sekali dalam setiap 4 hari kuis berurutan (hari ujian tidak dihitung).
 """.strip()
 
 
@@ -68,6 +71,79 @@ def _digest(quiz: dict, today_str: str) -> dict:
         "topics": quiz.get("topics", []),
         "wrong_questions": wrong[:4],
     }
+
+
+ROTATION_WINDOW = 4  # every subject with an upcoming exam appears within this many days
+ROTATION_MAX_SUBJECTS = 2  # matches the per-day limit in check_plan
+
+
+def _suggest_rotation(horizon: list[str], exams: list[dict], locked: dict) -> dict[str, list[str]]:
+    """Deterministic round-robin: each day picks the subjects that were studied longest ago,
+    breaking ties by nearest exam. Locked days keep their stored subjects."""
+    last_seen: dict[str, int] = {}
+    suggestion: dict[str, list[str]] = {}
+    exam_dates = {exam["date"] for exam in exams}
+    for i, quiz_date in enumerate(horizon):
+        if quiz_date in locked:
+            for s in locked[quiz_date].get("subjects") or []:
+                last_seen[_normalize_subject(s)] = i
+            suggestion[quiz_date] = list(locked[quiz_date].get("subjects") or [])
+            continue
+        if quiz_date in exam_dates:
+            suggestion[quiz_date] = []  # exam day: no quiz
+            continue
+
+        # Earliest exam per subject that is strictly after this day (same-day exams are banned).
+        nearest: dict[str, tuple[str, str]] = {}
+        for exam in exams:
+            if exam["date"] > quiz_date:
+                key = _normalize_subject(exam["subject"])
+                if key not in nearest or exam["date"] < nearest[key][0]:
+                    nearest[key] = (exam["date"], exam["subject"])
+
+        ranked = sorted(
+            nearest.items(),
+            key=lambda kv: (last_seen.get(kv[0], -1), kv[1][0], kv[0]),
+        )
+        picked = [display for _, (_, display) in ranked[:ROTATION_MAX_SUBJECTS]]
+        for display in picked:
+            last_seen[_normalize_subject(display)] = i
+        suggestion[quiz_date] = picked
+    return suggestion
+
+
+def _rotation_violations(proposal: list, exams: list, locked: dict, horizon: list[str]) -> list[str]:
+    """Every subject with an exam still ahead must appear within each ROTATION_WINDOW days."""
+    by_date = {e.get("date"): e for e in proposal}
+    exam_dates = {exam["date"] for exam in exams}
+    violations = []
+    quiz_days = [d for d in horizon if d not in exam_dates]  # exam days carry no quiz
+    for j in range(ROTATION_WINDOW - 1, len(quiz_days)):
+        quiz_date = quiz_days[j]
+        active = {
+            _normalize_subject(exam["subject"]): exam["subject"]
+            for exam in exams
+            if exam["date"] > quiz_date
+        }
+        window = quiz_days[j - ROTATION_WINDOW + 1: j + 1]
+        # Only enforce when the window's quiz slots can cover every active subject.
+        if not active or len(active) > ROTATION_WINDOW * ROTATION_MAX_SUBJECTS:
+            continue
+
+        seen = set()
+        for d in window:
+            entry = by_date.get(d) or {}
+            if entry.get("needs_quiz"):
+                seen.update(_normalize_subject(s) for s in (entry.get("subjects") or []))
+
+        missing = sorted(display for key, display in active.items() if key not in seen)
+        if missing:
+            violations.append(
+                f"{window[0]} s/d {quiz_date}: mapel {', '.join(missing)} "
+                f"belum dijadwalkan dalam {ROTATION_WINDOW} hari kuis terakhir padahal masih ada ujian. "
+                "Gunakan suggested_subjects_by_date."
+            )
+    return violations
 
 
 def gather(state: PlanState) -> dict:
@@ -162,6 +238,7 @@ def gather(state: PlanState) -> dict:
         "exam_subjects_by_date": exam_subjects_by_date,
         "next_exam_by_date": next_exam_by_date,
         "exam_focus_by_date": exam_focus_by_date,
+        "suggested_subjects_by_date": _suggest_rotation(horizon, exams, locked),
     }
     return {"context": context, "horizon": horizon, "locked": locked, "attempts": 0, "violations": []}
 
@@ -222,6 +299,13 @@ def _exam_day_violations(
         exam_subjects = exam_subjects_by_date.get(exam_date, {})
         if not exam_subjects:
             continue
+
+        # Exam day = no quiz at all, for any subject.
+        violations.append(
+            f"{exam_date}: Ada ujian pada tanggal ini, sehingga tidak boleh ada "
+            "kuis. Tetapkan needs_quiz=false."
+        )
+        continue
 
         conflicts = {
             exam_subjects[_normalize_subject(subject)]
@@ -344,6 +428,14 @@ def guardrail(state: PlanState) -> dict:
             exams,
             state["locked"],
             student.get("default_subject", ""),
+        )
+    )
+    violations.extend(
+        _rotation_violations(
+            state["proposal"],
+            exams,
+            state["locked"],
+            state["horizon"],
         )
     )
 

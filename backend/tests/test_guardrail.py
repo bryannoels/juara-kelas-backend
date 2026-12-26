@@ -67,5 +67,6 @@ def test_exam_day_quiz_excludes_exam_subject():
 
     violations = _exam_day_violations(proposal, exams, {})
 
-    assert len(violations) == 1
-    assert "Matematika" in violations[0]
+    # Exam day = no quiz at all, so both same-day entries are violations.
+    assert len(violations) == 2
+    assert all("2026-12-02" in v for v in violations)
